@@ -1,0 +1,183 @@
+# RHpanel OS
+
+Panel administrasi VPS pribadi berbasis Node.js/Express dengan antarmuka ala OS mobile: file manager, terminal interaktif, process manager, package manager, aplikasi pihak ketiga (`.rpk`), homescreen yang bisa diatur, dan app Pengaturan. Versi **0.2.0**.
+
+Dibuat untuk dipakai sendiri. Panel ini memberi akses shell ke server, jadi perlakukan token seperti password root.
+
+## Fitur
+
+- **File manager**: jelajah, edit (CodeMirror, mode bahasa dimuat sesuai kebutuhan), unggah, zip/ekstrak, izin akses, publikasi file/folder lewat link publik.
+- **Terminal**: banyak sesi, xterm.js lewat WebSocket + PTY.
+- **Processes** dan **Packages** (apt/dpkg).
+- **Homescreen**: halaman, dock, folder, app drawer. Tahan ikon lalu geser untuk memindahkan, taruh di atas ikon lain untuk membuat folder, tarik ke tepi untuk pindah halaman.
+- **Recent ala Android**: aplikasi `.rpk` tetap hidup di background (tanpa restart saat dibuka lagi) sampai kartunya di-swipe atau melewati batas jumlah instance.
+- **Pengaturan**: tema, warna aksen, wallpaper (upload atau dari disk server), bahasa, kolom/dock, keamanan (ganti token, kunci otomatis, IP terblokir, log), info sistem, ekspor/impor pengaturan.
+- **Offline penuh**: semua library frontend (xterm, CodeMirror, marked, dayjs, font) disalin ke `public/vendor`, tidak ada request ke CDN.
+- **Bahasa**: Indonesia dan English untuk antarmuka sistem dan app bawaan. Bahasa lain bisa ditambah tanpa mengubah kode.
+
+## Instalasi
+
+Kebutuhan: Linux dengan `/proc`, Node.js 20.19+ atau 22.12+, toolchain native untuk `node-pty` (`python3`, `make`, `g++`), dan `bubblewrap` untuk scope `user` serta backend aplikasi.
+
+```bash
+apt-get update
+apt-get install -y git openssl python3 make g++ bubblewrap
+cd rhpanel
+npm install
+npm run vendor            # salin library frontend ke public/vendor (sekali)
+cp panel.conf.example panel.conf
+openssl rand -hex 32 > token.txt
+chmod 600 panel.conf token.txt
+npm start
+```
+
+`npm run vendor` wajib dijalankan sebelum panel pertama kali dibuka, karena `index.html` memuat semua library dari `/vendor`. `npm run vendor:check` memverifikasi hash file dan memastikan tidak ada URL eksternal.
+
+Buka `http://127.0.0.1:9900` (default hanya bind ke loopback), lalu masuk dengan isi `token.txt`. Untuk akses dari luar pakai reverse proxy HTTPS dan atur `trust_proxy` (lihat bawah).
+
+## Konfigurasi: panel.conf
+
+Format `key = value`, satu per baris, `#` untuk komentar. Key yang tidak dikenal ditolak dan error menyebut nomor barisnya. Restart panel setelah mengubah file.
+
+Lokasi dicari berurutan: `--config=<path>`, `$RHPANEL_CONF`, `./panel.conf`, `~/.config/rhpanel/panel.conf`, `/etc/rhpanel/panel.conf`.
+
+| key | default | keterangan |
+|---|---|---|
+| `bind` | `127.0.0.1` | alamat bind (IP atau hostname) |
+| `port` | `9900` | port HTTP dan WebSocket |
+| `scope` | `user` | `user` atau `full` (lihat bawah) |
+| `scope_path` | kosong | folder untuk scope `user`; kosong = home user yang menjalankan panel |
+| `token_file` | `token.txt` di folder panel | lokasi token |
+| `data_dir` | `~/.rhpanel` | settings, layout, wallpaper, aplikasi |
+| `apps_dir` | `<data_dir>/apps` | lokasi aplikasi terpasang |
+| `max_read_bytes` | `5242880` | batas baca file teks |
+| `max_auth_failures` | `5` | salah token berturut-turut sebelum IP diblokir |
+| `auth_ban_minutes` | `15` | lama blokir |
+| `file_ticket_minutes` | `5` | masa berlaku ticket unduhan |
+| `websocket_ticket_seconds` | `120` | masa berlaku ticket terminal |
+| `max_terminals` | `8` | jumlah terminal serentak |
+| `trust_proxy` | `0` | jumlah hop reverse proxy yang dipercaya (0 = tanpa proxy) |
+| `storage_quota_mb` | `100` | kuota data default per aplikasi `.rpk` |
+
+### Scope
+
+- `user` (default): file manager dan terminal dikunci ke home user yang menjalankan panel (atau `scope_path`). Terminal berjalan di dalam bubblewrap: filesystem host read-only di luar scope. Identitas user diambil dari proses (`os.userInfo()`), jadi panel yang dijalankan sebagai `reyhan` memakai `/home/reyhan`, dan sebagai root memakai `/root`.
+- `full`: seluruh filesystem, tanpa sandbox tambahan. Hak akses sama dengan user proses. Instalasi package lewat apt hanya tersedia di mode ini.
+
+`scope = home` masih diterima sebagai alias `user` (dengan peringatan). `root` sudah dihapus.
+
+### Di belakang reverse proxy
+
+Set `trust_proxy = 1` untuk satu lapis proxy (mis. nginx) supaya pemblokiran IP memakai IP klien, bukan IP proxy. Proxy harus meneruskan header `Upgrade`/`Connection` untuk WebSocket terminal dan `X-Forwarded-For`.
+
+## Antarmuka
+
+- Navigasi bawah: Back, Home, Recent. Di layar sentuh: swipe dari tepi kiri = Back, swipe dari tepi bawah = Home.
+- Home: swipe ke atas (atau tombol panah di atas dock) membuka app drawer. Tahan area kosong untuk menu home.
+- Tahan ikon: terangkat dan bisa digeser. Zona di atas layar: Info, Hapus dari home, Uninstall. Lepas tanpa menggeser untuk menu aksi.
+- Hapus dari home menyembunyikan ikon dari home, aplikasinya tetap ada di drawer (tahan ikon di drawer, pilih Pasang di home).
+- Swipe ke atas pada kartu di Recent menghentikan aplikasi. Titik hijau berarti masih hidup di background, abu-abu berarti akan dimulai dari awal.
+- Jumlah aplikasi hidup di background otomatis dari `navigator.deviceMemory` dan tekanan heap, bisa diatur di Pengaturan > Aplikasi. Ini hanya perkiraan: browser tidak bisa membaca RAM sisa secara akurat. Reload halaman mengakhiri semua instance.
+
+## Menambah bahasa
+
+Folder `lang/` berisi `list.json` dan file `.lang`:
+
+```
+# lang/list.json
+{ "id_ID.lang": "Bahasa Indonesia", "en_US.lang": "English" }
+
+# lang/en_US.lang  (key = value, {nama} = placeholder, \n = baris baru)
+ui.masuk = Log in
+os.open_app = Open {name}
+```
+
+Cara menambah: salin `lang/en_US.lang` jadi `xx_XX.lang`, terjemahkan nilainya, lalu daftarkan di `list.json`. Untuk bahasa pribadi tanpa mengubah proyek, taruh keduanya di `~/.config/rhpanel/lang/` (digabung dengan bawaan). Key yang hilang jatuh ke `en_US`, lalu ke key mentahnya. `npm test` memeriksa bahwa semua bahasa bawaan punya key dan placeholder yang sama. Sistem ini hanya untuk antarmuka sistem dan app bawaan, aplikasi `.rpk` mengatur bahasanya sendiri.
+
+Pesan error dari server dikirim sebagai `{ error, code, params }`; klien menerjemahkan lewat key `err.*`.
+
+## Aplikasi pihak ketiga (.rpk)
+
+`.rpk` adalah arsip ZIP dengan `RhpanelManifest.json` di root. Pilih file `.rpk` di File manager lalu **Install app**. Contoh siap pakai ada di `examples/` (zip isinya, bukan folder induknya, lalu ganti ekstensi jadi `.rpk`).
+
+```json
+{
+  "id": "rhpanel.hello",
+  "name": "Hello RHpanel",
+  "version": "1.0.0",
+  "description": "Contoh UI custom dan backend Node.js sandbox",
+  "entry": "ui/index.html",
+  "icon": "assets/icon.png",
+  "iconBackground": "#ffffff",
+  "permissions": ["filesystem.read"],
+  "storageQuotaMB": 50,
+  "backend": { "entry": "backend/index.js", "autostart": true },
+  "native": { "arch": ["x64", "arm64"], "libc": "glibc", "napi": 8 }
+}
+```
+
+| field | aturan |
+|---|---|
+| `id` | huruf kecil, angka, `.` dan `-` |
+| `version` | semver |
+| `entry` | file HTML di `ui/` |
+| `icon` | **PNG saja**, di `assets/`, persegi 128 sampai 1024 px (disarankan 512), maks 512 KB. Isi file diperiksa (signature dan header), bukan hanya ekstensi |
+| `iconBackground` | opsional, `#rrggbb`, alas untuk PNG transparan |
+| `permissions` | `filesystem.read`, `filesystem.write`, `network` |
+| `storageQuotaMB` | opsional, 1 sampai 4096; default dari `storage_quota_mb` |
+| `backend` | opsional, proses Node.js di sandbox |
+| `native` | wajib bila paket berisi file `.node` |
+
+### Bridge `window.RHpanel`
+
+UI berjalan di iframe terisolasi (`sandbox="allow-scripts allow-forms"`, tanpa akses jaringan langsung, tanpa `localStorage`).
+
+```js
+await RHpanel.backend('/status', 'GET');             // ke backend lewat Unix socket
+await RHpanel.files.list('/path'); RHpanel.files.read(path);
+await RHpanel.files.write(path, content);            // hanya file yang sudah ada
+await RHpanel.storage.set('k', { a: 1 });            // penyimpanan privat app ini
+await RHpanel.storage.get('k'); RHpanel.storage.remove('k'); RHpanel.storage.keys();
+addEventListener('rhpanel:pause', ...);              // app dikirim ke background
+addEventListener('rhpanel:resume', ...);             // app dipakai lagi (RHpanel.state: 'active' | 'paused')
+```
+
+`files.*` mengikuti scope panel dan butuh permission; folder data internal RHpanel tidak pernah bisa diakses. `RHpanel.storage` tidak butuh permission, nilainya dibatasi 1 MB per key, dan total data mengikuti kuota.
+
+### Backend, dependency, dan native addon
+
+- Backend dijalankan di Bubblewrap: `--unshare-all`, `--cap-drop ALL`, `--new-session`, hanya `/usr`, folder aplikasi, dan file `/etc` yang perlu (resolv.conf hanya bila `network`) yang terlihat. Network mati kecuali ada permission `network`. Komunikasi lewat `process.env.RHPANEL_SOCKET`.
+- Setiap aplikasi **membawa `node_modules` sendiri**. Installer tidak menjalankan `npm install` maupun lifecycle script. Supaya paket kecil, bundle backend jadi satu file (mis. `esbuild --bundle --platform=node`).
+- Native addon didukung. Deklarasikan `native.arch` (dan opsional `libc`, `napi`). Installer menolak paket yang tidak cocok dengan server, dan menolak paket berisi `.node` tanpa deklarasi. Pakai N-API supaya ABI stabil antar versi Node. Addon dijalankan sebagai kode native di sandbox yang sama, jadi pasang hanya paket yang dipercaya. Jika `~/.rhpanel` berada di mount `noexec`, `dlopen` akan gagal.
+- Data aplikasi ada di `<apps_dir>/<id>/data`, terpisah per aplikasi, dan dipertahankan saat update. Backend yang melewati kuota dihentikan.
+
+## Keamanan
+
+- Token dibandingkan lewat hash dengan `timingSafeEqual`. Setelah `max_auth_failures` kegagalan, IP diblokir `auth_ban_minutes` menit. Daftar blokir ada di memori (hilang saat restart) dan bisa dicabut dari Pengaturan > Keamanan.
+- CSP: `script-src 'self'` tanpa CDN. Ganti token dari Pengaturan menulis ulang `token_file` dan membuat sesi lain tidak valid.
+- Pengaturan > Sistem hanya mengizinkan mengubah limit di whitelist. `bind`, `port`, dan `scope` hanya bisa diubah lewat file.
+- Jalankan panel sebagai user biasa kecuali memang butuh `scope = full`.
+
+## Migrasi dari 0.1.0
+
+1. `config.json` dihapus. Pindahkan nilainya ke `panel.conf` (nama key sekarang `snake_case`, mis. `maxTerminals` menjadi `max_terminals`, `scopePath` menjadi `scope_path`).
+2. `scope`: `home` dan `root` menjadi `user`, `full` tetap.
+3. Jalankan `npm install` lalu `npm run vendor`.
+4. Aplikasi `.rpk` lama: ganti `icon` ke PNG dan pastikan memenuhi aturan di atas.
+5. Layout home dan pengaturan disimpan di `<data_dir>`. Susunan ikon lama tidak ada, semua aplikasi muncul otomatis di home.
+
+## Pengembangan
+
+```bash
+npm test               # server/ dan public/js/ (node:test)
+npm run vendor:check   # verifikasi library lokal
+```
+
+Struktur: `index.js` (composition root), `server/` (config, route, layanan), `public/` (frontend vanilla, tanpa build), `lang/`, `scripts/vendor.js`, `examples/`.
+
+## Batasan yang diketahui
+
+- Mencabut permission aplikasi per aplikasi belum ada.
+- Drag ikon dari drawer ke home belum ada; gunakan menu tahan "Pasang di home".
+- Frontend belum diuji otomatis di browser nyata; gesture sentuh (drag, swipe) perlu dicoba di perangkat.
+- Pemblokiran IP dan statistik audit hanya di memori.

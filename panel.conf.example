@@ -1,0 +1,31 @@
+# RHpanel panel.conf  (format key = value, baris diawali # = komentar)
+# salin ke panel.conf lalu: chmod 600 panel.conf
+# lokasi dicari berurutan: --config=<path>, $RHPANEL_CONF, ./panel.conf,
+# ~/.config/rhpanel/panel.conf, /etc/rhpanel/panel.conf
+# restart panel setelah mengubah file ini
+
+# alamat bind dan port
+bind = 127.0.0.1
+port = 9900
+
+# user  : file manager + terminal dikunci ke home user yang menjalankan panel (atau scope_path)
+# full  : seluruh filesystem, hak akses = hak akses user proses
+scope = user
+# scope_path = /home/nama/proyek
+
+# token_file = /path/ke/token.txt     (default: token.txt di folder panel)
+# data_dir = /home/nama/.rhpanel      (default: ~/.rhpanel)
+# apps_dir = /home/nama/.rhpanel/apps
+
+max_read_bytes = 5242880
+max_auth_failures = 5
+auth_ban_minutes = 15
+file_ticket_minutes = 5
+websocket_ticket_seconds = 120
+max_terminals = 8
+
+# jumlah hop reverse proxy yang dipercaya (0 = tanpa proxy). set 1 kalau di belakang nginx
+trust_proxy = 0
+
+# kuota default data per aplikasi .rpk (MB)
+storage_quota_mb = 100

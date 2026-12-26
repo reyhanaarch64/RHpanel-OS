@@ -1,0 +1,33 @@
+{
+  "name": "rhpanel",
+  "version": "0.2.0",
+  "description": "RHpanel OS: panel VPS pribadi berbasis Node.js dengan launcher ala OS",
+  "main": "index.js",
+  "license": "MIT",
+  "private": true,
+  "engines": { "node": ">=20.19.0" },
+  "scripts": {
+    "start": "node index.js",
+    "test": "node --test server/ public/js/",
+    "vendor": "node scripts/vendor.js",
+    "vendor:check": "node scripts/vendor.js --check"
+  },
+  "dependencies": {
+    "archiver": "^7.0.1",
+    "busboy": "^1.6.0",
+    "express": "^4.21.2",
+    "extract-zip": "^2.0.1",
+    "node-pty": "^1.0.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@fontsource/inter": "^5.1.0",
+    "@fontsource/jetbrains-mono": "^5.1.0",
+    "@xterm/addon-fit": "0.10.0",
+    "@xterm/xterm": "5.5.0",
+    "codemirror": "5.65.16",
+    "dayjs": "1.11.13",
+    "marked": "15.0.7",
+    "material-symbols": "^0.28.0"
+  }
+}

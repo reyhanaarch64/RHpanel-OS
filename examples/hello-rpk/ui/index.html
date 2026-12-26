@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Hello RHpanel</title>
+  <style>
+    :root { color-scheme: light dark; font: 16px system-ui,sans-serif; }
+    body { margin: 0; padding: 24px; background: #f2f2f7; color: #17171a; }
+    main { max-width: 520px; margin: 10vh auto; padding: 24px; border-radius: 22px; background: #fff; box-shadow: 0 12px 40px #0002; }
+    h1 { margin-top: 0; }
+    button { min-height: 46px; padding: 0 16px; border: 0; border-radius: 13px; background: #087cff; color: white; font: inherit; font-weight: 700; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; color: #666; }
+    @media (prefers-color-scheme: dark) { body { background: #101014; color: #fff; } main { background: #242428; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Hello RHpanel</h1>
+    <p>UI package terpasang. Tombol ini memanggil backend Node.js melalui bridge RHpanel.</p>
+    <button id="check" type="button">Cek backend</button>
+    <pre id="result">Backend belum dicek.</pre>
+    <p>Dibuka <b id="count">…</b> kali (tersimpan lewat <code>RHpanel.storage</code>). Status: <b id="state">active</b></p>
+  </main>
+  <script>
+    const out = document.querySelector('#result');
+    const stateLine = document.querySelector('#state');
+    document.querySelector('#check').addEventListener('click', async () => {
+      out.textContent = 'Menghubungkan…';
+      try {
+        const response = await RHpanel.backend('/status');
+        out.textContent = JSON.stringify(response.body, null, 2);
+      } catch (error) {
+        out.textContent = error.message;
+      }
+    });
+    // RHpanel.storage: penyimpanan privat app ini (tidak bisa dibaca app lain)
+    const counter = document.querySelector('#count');
+    let opens = 0;
+    RHpanel.storage.get('opens').then(value => {
+      opens = (value || 0) + 1;
+      counter.textContent = opens;
+      return RHpanel.storage.set('opens', opens);
+    }).catch(error => { counter.textContent = error.message; });
+    // lifecycle: app tetap hidup di background; panel mengirim pause/resume
+    addEventListener('rhpanel:pause', () => { stateLine.textContent = 'paused'; });
+    addEventListener('rhpanel:resume', () => { stateLine.textContent = 'active'; });
+  </script>
+</body>
+</html>

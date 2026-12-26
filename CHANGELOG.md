@@ -1,0 +1,38 @@
+# Changelog
+
+## 0.2.0
+
+### Breaking
+- `config.json` dihapus. Konfigurasi sekarang lewat `panel.conf` (format `key = value`). Lihat bagian Migrasi di README.
+- `scope`: hanya `user` dan `full`. `home` diterima sebagai alias deprecated, `root` dihapus. Scope `user` mengikuti user yang menjalankan panel (`os.userInfo()`), bukan lagi tebakan dari environment.
+- Ikon aplikasi `.rpk` harus PNG (persegi 128 sampai 1024 px, maks 512 KB) dan isinya divalidasi.
+- Library frontend harus disalin dengan `npm run vendor` sebelum panel dibuka (tidak lagi dimuat dari CDN).
+
+### Ditambahkan
+- `panel.conf`: bind, port, scope, scope_path, token_file, data_dir, apps_dir, limit, `trust_proxy`, `storage_quota_mb`; pencarian lokasi berurutan; error menyebut nomor baris.
+- Homescreen yang bisa diatur: halaman, dock, folder, drag dengan long-press, hapus dari home, app drawer dengan pencarian. Layout disimpan di server.
+- Task manager ala Android: aplikasi `.rpk` tetap hidup di background, recent dengan badge aktif/di-suspend, batas instance otomatis dari memori perangkat, evict LRU, event `pause`/`resume`.
+- App bawaan Pengaturan (tampilan, wallpaper, bahasa, beranda, aplikasi, terminal/file, keamanan, sistem, cadangan, tentang) dan app File publik.
+- Wallpaper: upload dari perangkat atau pilih gambar dari disk server (PNG, JPEG, WebP, AVIF).
+- Sistem bahasa (`lang/`, format `.lang`) untuk antarmuka sistem dan app bawaan: `id_ID` dan `en_US`. Pesan error server memakai kode `err.*` yang diterjemahkan di klien.
+- Offline penuh: vendoring library frontend, CSP tanpa CDN, service worker yang menyimpan aset.
+- Aplikasi `.rpk`: `RHpanel.storage` privat per aplikasi (juga untuk aplikasi tanpa backend), kuota, native addon (`native` di manifest), `iconBackground`, endpoint ikon dengan ETag.
+- Keamanan: ganti token dari Pengaturan, kunci otomatis, daftar dan pencabutan blokir IP, log audit, edit limit `panel.conf` lewat whitelist.
+- `trust_proxy` supaya pemblokiran IP benar di belakang reverse proxy.
+
+### Diubah
+- Sandbox backend diperketat: `--cap-drop ALL`, `--new-session`, bind `/etc` hanya file yang perlu.
+- Limit ekstrak paket dinaikkan agar `node_modules` bisa dibawa (hingga 20000 file, 400 MB tidak terkompresi).
+- Menu File manager hanya berisi menu file. Terminal, Processes, Packages, tema, info server, dan keluar dipindah ke ikon aplikasi atau Pengaturan.
+- Terminal dan editor mengikuti pengaturan (ukuran huruf, scrollback, shell, lebar tab, wrap).
+
+### Diperbaiki
+- Ikon aplikasi tidak lagi rusak setelah 10 menit (sebelumnya memakai token yang kedaluwarsa).
+- `RHpanel` bridge meneruskan `offset` pada `files.list`.
+- Status terminal tidak lagi bergantung pada teks yang diterjemahkan.
+
+### Pengujian
+- 58 tes `node:test`: config, parser kv, PNG, prefs/layout, route (settings, wallpaper, security, lang, apps), vendoring, kelengkapan terjemahan, task manager, layout homescreen, dan render halaman Pengaturan dengan DOM tiruan.
+
+## 0.1.0
+- RHpanel OS awal: launcher, File manager, Terminal, Processes, Packages, App manager, dan aplikasi `.rpk`.

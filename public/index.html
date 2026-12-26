@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="RHpanel">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<title>RHpanel</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23007aff'/%3E%3Cpath d='M12 22a4 4 0 014-4h12l5 6h15a4 4 0 014 4v18a4 4 0 01-4 4H16a4 4 0 01-4-4z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/core/fonts.css">
+<link rel="stylesheet" href="/vendor/xterm/xterm.css">
+<link rel="stylesheet" href="/vendor/codemirror/codemirror.css">
+<script src="/js/core/theme.js"></script>
+<link rel="stylesheet" href="/css/core/base.css">
+<link rel="stylesheet" href="/css/editor/editor.css">
+<link rel="stylesheet" href="/css/files/search.css">
+<link rel="stylesheet" href="/css/core/feedback.css">
+<link rel="stylesheet" href="/css/editor/codemirror.css">
+<link rel="stylesheet" href="/css/terminal/jobs.css">
+<link rel="stylesheet" href="/css/terminal/terminal.css">
+<link rel="stylesheet" href="/css/processes/processes.css">
+<link rel="stylesheet" href="/css/files/search-filters.css">
+<link rel="stylesheet" href="/css/os/os.css?v=20261226-1">
+</head>
+<body data-host="{{HOSTNAME}}">
+<div id="bar" class="loadbar hidden"></div>
+
+<section id="login">
+  <div class="lg-ico"><span class="ms">dns</span></div>
+  <div class="lg-title" id="lgTitle"></div>
+  <div class="lg-sub" data-i18n="ui.masukkan_token_masuk">Masukkan token untuk masuk</div>
+  <div class="lg-field">
+    <input id="lgToken" type="password" placeholder="Token" data-i18n-placeholder="ui.token" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
+    <button id="lgEye" class="nbtn" type="button"><span class="ms">visibility</span></button>
+  </div>
+  <button id="lgBtn" class="btn" type="button" data-i18n="ui.masuk">Masuk</button>
+  <div id="lgErr" class="lg-err"></div>
+</section>
+
+<main id="app" class="hidden">
+  <section id="osHome" class="os-home hidden">
+    <div id="osWallpaper" class="os-wallpaper"></div>
+    <div id="osWallpaperDim" class="os-wallpaper-dim"></div>
+    <div class="os-home-head">
+      <div class="os-brand">RHpanel <span>OS {{VERSION}}</span></div>
+    </div>
+    <div class="os-clock" id="osClock"></div>
+    <div class="os-date" id="osDate"></div>
+    <div id="osPages" class="os-pages"></div>
+    <div id="osDots" class="os-dots hidden"></div>
+    <button id="osDrawerHandle" class="os-drawer-handle" type="button" aria-label="Semua aplikasi" data-i18n-aria="os.all_apps"><span class="ms">keyboard_arrow_up</span></button>
+    <div id="osDock" class="os-dock"></div>
+    <div id="osDragZones" class="os-dragzones hidden">
+      <button type="button" data-zone="info"><span class="ms">info</span><span data-i18n="os.zone_info">Info</span></button>
+      <button type="button" data-zone="hide"><span class="ms">visibility_off</span><span data-i18n="os.zone_hide">Hapus dari home</span></button>
+      <button type="button" data-zone="uninstall" class="danger"><span class="ms">delete</span><span data-i18n="os.uninstall">Uninstall</span></button>
+    </div>
+  </section>
+  <section id="osDrawer" class="os-drawer hidden">
+    <div class="os-drawer-bar">
+      <input id="osDrawerSearch" type="search" autocomplete="off" placeholder="Cari aplikasi…" data-i18n-placeholder="os.drawer_search">
+      <button id="osDrawerClose" type="button" aria-label="Tutup" data-i18n-aria="common.tutup"><span class="ms">close</span></button>
+    </div>
+    <div id="osDrawerGrid" class="os-app-grid os-drawer-grid"></div>
+  </section>
+  <div id="osFolderPop" class="os-folderpop hidden">
+    <div id="osFolderCard" class="os-folder-card">
+      <input id="osFolderName" class="os-folder-name" type="text" maxlength="40" autocomplete="off">
+      <div id="osFolderGrid" class="os-app-grid os-folder-grid"></div>
+    </div>
+  </div>
+  <div id="osGhost" class="os-ghost hidden"></div>
+  <section id="osRecentView" class="os-screen os-recent-view hidden">
+    <div class="os-screen-title" data-i18n="ui.aplikasi_terbaru">Aplikasi terbaru</div>
+    <div id="osRecentList" class="os-recent-list"></div>
+    <button id="osClearRecent" class="os-recent-clear hidden" type="button" aria-label="Hapus semua aktivitas terbaru" data-i18n-aria="ui.hapus_semua_aktivitas_terbaru">
+      <span class="ms">close</span>
+    </button>
+  </section>
+  <section id="osAppsView" class="os-screen hidden">
+    <div class="os-screen-title" data-i18n="ui.kelola_aplikasi">Kelola aplikasi</div>
+    <div id="osAppsList" class="os-apps-list"></div>
+  </section>
+  <section id="osSettingsView" class="os-screen os-settings hidden"><div id="osSettingsBody"></div></section>
+  <section id="osPublicView" class="os-screen hidden"><div id="osPublicBody"></div></section>
+  <section id="customAppView" class="custom-app-view hidden">
+    <div id="customAppHost" class="custom-app-host"></div>
+  </section>
+  <header class="nav" id="nav">
+    <div class="nav-row">
+      <button class="nbtn" id="btnUp" type="button"></button>
+      <div class="nav-title" id="navTitle"></div>
+      <button class="nbtn" id="btnSearch" type="button" title="Cari" data-i18n-title="ui.cari"><span class="ms">search</span></button>
+      <button class="nbtn" id="btnMenu" type="button" title="Menu" data-i18n-title="ui.menu"><span class="ms">more_horiz</span></button>
+      <button class="nbtn txt" id="btnSel" type="button" data-i18n="files.pilih">Pilih</button>
+    </div>
+  </header>
+  <div class="scroll" id="scroll">
+    <div class="panel-brand" id="panelBrand"></div>
+    <h1 class="large" id="largeTitle"></h1>
+    <div class="crumbs" id="crumbs"></div>
+    <div id="list"></div>
+    <div id="foot" class="foot"></div>
+  </div>
+
+  <section id="terminalView" class="workspace terminal-workspace hidden">
+    <div class="term-sessionbar">
+      <div id="termSessions" class="term-sessions"></div>
+      <button id="termNew" class="term-action" type="button" title="Terminal baru" data-i18n-title="ui.terminal_baru"><span class="ms">add</span></button>
+      <button id="termJobs" class="term-action" type="button" title="Proses skrip lama" data-i18n-title="files.proses_skrip_lama"><span class="ms">code</span></button>
+      <button id="termClose" class="term-action" type="button" title="Tutup terminal" data-i18n-title="ui.tutup_terminal"><span class="ms">close</span></button>
+    </div>
+    <div id="termXterm" class="term-xterm"></div>
+    <div id="termKeys" class="term-keybar">
+      <button class="term-key" data-key="ESC" type="button">esc</button>
+      <button class="term-key" data-key="TAB" type="button">tab</button>
+      <button class="term-key modifier" data-key="CTRL" type="button">ctrl</button>
+      <button class="term-key modifier" data-key="ALT" type="button">alt</button>
+      <button class="term-key" data-key="C-X" type="button">^x</button>
+      <button class="term-key" data-key="C-O" type="button">^o</button>
+      <button class="term-key" data-key="C-W" type="button">^w</button>
+      <button class="term-key" data-key="C-G" type="button">^g</button>
+      <button class="term-key" data-key="C-C" type="button">^c</button>
+      <button class="term-key" data-key="C-Z" type="button">^z</button>
+      <button class="term-key" data-key="C-D" type="button">^d</button>
+      <button class="term-key" data-key="HOME" type="button">home</button>
+      <button class="term-key" data-key="END" type="button">end</button>
+      <button class="term-key" data-key="PGUP" type="button">pgup</button>
+      <button class="term-key" data-key="PGDN" type="button">pgdn</button>
+      <button class="term-key" data-key="UP" type="button">↑</button>
+      <button class="term-key" data-key="DOWN" type="button">↓</button>
+      <button class="term-key" data-key="LEFT" type="button">←</button>
+      <button class="term-key" data-key="RIGHT" type="button">→</button>
+    </div>
+    <div id="termStatus" class="term-status" data-i18n="ui.belum_ada_terminal">belum ada terminal</div>
+  </section>
+
+  <section id="processView" class="workspace process-workspace hidden">
+    <div class="proc-summary">
+      <div class="proc-metric"><strong id="procCpu">—</strong><span data-i18n="ui.cpu_vps">CPU VPS</span></div>
+      <div class="proc-metric"><strong id="procRam">—</strong><span data-i18n="ui.ram_terpakai">RAM terpakai</span></div>
+      <div class="proc-metric"><strong id="procCount">—</strong><span data-i18n="ui.proses">Proses</span></div>
+    </div>
+    <div class="proc-controls">
+      <label class="proc-search"><span class="ms">search</span><input id="procSearch" type="search" placeholder="Cari nama, PID, command…" data-i18n-placeholder="ui.cari_nama_pid_command" autocomplete="off"></label>
+      <select id="procSort" aria-label="Urutkan proses" data-i18n-aria="ui.urutkan_proses">
+        <option value="cpu" data-i18n="ui.cpu_tertinggi">CPU tertinggi</option>
+        <option value="ram" data-i18n="ui.ram_terbesar">RAM terbesar</option>
+        <option value="pid">PID</option>
+        <option value="name" data-i18n="common.nama">Nama</option>
+      </select>
+      <button id="procRefresh" class="term-action" type="button" title="Segarkan" data-i18n-title="files.segarkan"><span class="ms">refresh</span></button>
+    </div>
+    <div class="proc-filters">
+      <button class="proc-filter active" data-filter="all" type="button" data-i18n="files.semua">Semua</button>
+      <button class="proc-filter" data-filter="terminal" type="button" data-i18n="ui.terminal_web">Terminal web</button>
+      <button class="proc-filter" data-filter="global" type="button" data-i18n="ui.global_vps">Global VPS</button>
+    </div>
+    <div id="procList" class="proc-list"><div class="proc-empty" data-i18n="ui.memuat_daftar_proses">Memuat daftar proses…</div></div>
+    <div id="procUpdated" class="proc-updated" data-i18n="ui.monitoring_otomatis_setiap_2_5">monitoring otomatis setiap 2,5 detik</div>
+  </section>
+
+  <section id="packageView" class="workspace package-workspace hidden">
+    <div class="proc-controls">
+      <label class="proc-search"><span class="ms">search</span><input id="pkgSearch" type="search" placeholder="Cari package…" data-i18n-placeholder="ui.cari_package" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></label>
+      <button id="pkgUpdate" class="term-action" type="button" title="Perbarui daftar package (apt update)" data-i18n-title="ui.perbarui_daftar_package_apt_update"><span class="ms">sync</span></button>
+      <button id="pkgRefresh" class="term-action" type="button" title="Segarkan" data-i18n-title="files.segarkan"><span class="ms">refresh</span></button>
+    </div>
+    <div class="proc-filters">
+      <button class="proc-filter active" data-pkgfilter="all" type="button" data-i18n="ui.semua_terpasang">Semua terpasang</button>
+      <button class="proc-filter" data-pkgfilter="manual" type="button" data-i18n="ui.dipasang_manual">Dipasang manual</button>
+    </div>
+    <div id="pkgNote" class="pkg-note hidden" data-i18n="ui.scope_terbatas_package_dapat_dilih">Scope terbatas: package dapat dilihat dan dicari, tetapi instalasi hanya tersedia dalam scope full.</div>
+    <div id="pkgList" class="proc-list"><div class="proc-empty" data-i18n="pkg.memuat_daftar_package">Memuat daftar package…</div></div>
+  </section>
+
+  <div id="pasteBar" class="paste hidden">
+    <span class="ms">content_paste</span>
+    <div class="paste-txt" id="pasteTxt"></div>
+    <button class="pbtn" id="pasteGo" type="button" data-i18n="ui.tempel">Tempel</button>
+    <button class="pbtn x" id="pasteX" type="button"><span class="ms">close</span></button>
+  </div>
+
+  <nav class="tabbar filebar hidden" id="filebar" aria-label="Aksi File manager" data-i18n-aria="ui.aksi_file_manager">
+    <button class="tab" id="filePublic" type="button" title="File publik" data-i18n-title="files.file_publik"><span class="ms">public</span>Publikasi</button>
+    <button class="tab" id="fileSort" type="button" title="Urutkan file" data-i18n-title="ui.urutkan_file"><span class="ms">sort</span>Urutkan</button>
+    <button class="tab add" id="fileAdd" type="button" title="Buat atau unggah" data-i18n-title="ui.buat_unggah">
+      <span class="circle"><span class="ms">add</span></span>Tambah
+    </button>
+    <button class="tab" id="fileRefresh" type="button" title="Segarkan" data-i18n-title="files.segarkan"><span class="ms">refresh</span>Segarkan</button>
+    <button class="tab" id="fileSelect" type="button" title="Pilih file" data-i18n-title="ui.pilih_file"><span class="ms">checklist</span>Pilih</button>
+  </nav>
+  <nav class="tabbar selbar hidden" id="selbar">
+    <button class="tab" id="sbCopy" type="button"><span class="ms">content_copy</span>Salin</button>
+    <button class="tab" id="sbCut" type="button"><span class="ms">drive_file_move</span>Pindah</button>
+    <button class="tab" id="sbZip" type="button"><span class="ms">folder_zip</span>Zip</button>
+    <button class="tab red" id="sbDel" type="button"><span class="ms">delete</span>Hapus</button>
+    <button class="tab" id="sbMore" type="button"><span class="ms">more_horiz</span>Lainnya</button>
+  </nav>
+</main>
+
+<nav class="os-navigation hidden" id="osNavigation" aria-label="Navigasi sistem" data-i18n-aria="ui.navigasi_sistem">
+  <button id="osBack" type="button" aria-label="Kembali" data-i18n-aria="ui.kembali"><span class="ms">arrow_back</span></button>
+  <button id="osHomeButton" type="button" aria-label="Home"><span class="ms">home</span></button>
+  <button id="osRecentButton" type="button" aria-label="Aplikasi terbaru" data-i18n-aria="ui.aplikasi_terbaru"><span class="ms">crop_square</span></button>
+</nav>
+
+<div id="toasts"></div>
+<input type="file" id="fileInp" multiple hidden>
+
+<script defer src="/vendor/marked/marked.min.js"></script>
+<script defer src="/vendor/xterm/xterm.js"></script>
+<script defer src="/vendor/xterm/addon-fit.js"></script>
+<script defer src="/vendor/dayjs/dayjs.min.js"></script>
+<script defer src="/vendor/dayjs/plugin/relativeTime.js"></script>
+<script defer src="/vendor/dayjs/locale/id.js"></script>
+<script defer src="/vendor/codemirror/codemirror.js"></script>
+<script defer src="/vendor/codemirror/addon/mode/simple.js"></script>
+<script defer src="/vendor/codemirror/addon/edit/matchbrackets.js"></script>
+<script defer src="/vendor/codemirror/addon/edit/closebrackets.js"></script>
+<script defer src="/vendor/codemirror/addon/search/searchcursor.js"></script>
+<script defer src="/vendor/codemirror/addon/selection/active-line.js"></script>
+<script defer src="/vendor/codemirror/mode/meta.js"></script>
+<!-- Ordered classic scripts share lexical bindings; keep this sequence aligned with the module categories. -->
+<script defer src="/js/core/i18n.js"></script>
+<script defer src="/js/core/runtime.js"></script>
+<script defer src="/js/os/tasks-core.js"></script>
+<script defer src="/js/files/list.js"></script>
+<script defer src="/js/files/actions.js"></script>
+<script defer src="/js/os/layout-core.js"></script>
+<script defer src="/js/os/os.js?v=20261226-1"></script>
+<script defer src="/js/os/apps.js?v=20261226-1"></script>
+<script defer src="/js/os/tasks.js"></script>
+<script defer src="/js/os/launcher.js"></script>
+<script defer src="/js/os/settings.js"></script>
+<script defer src="/js/editor/cm-loader.js"></script>
+<script defer src="/js/editor/editor.js"></script>
+<script defer src="/js/files/search.js"></script>
+<script defer src="/js/core/auth.js"></script>
+<script defer src="/js/terminal/sessions.js"></script>
+<script defer src="/js/core/theme-ui.js"></script>
+<script defer src="/js/packages/packages.js"></script>
+<script defer src="/js/processes/processes.js"></script>
+<script defer src="/js/core/events.js"></script>
+<script defer src="/js/files/types.js"></script>
+<script defer src="/js/terminal/jobs.js"></script>
+<script defer src="/js/terminal/setup.js"></script>
+<script defer src="/js/core/pwa-install.js"></script>
+<script defer src="/app.js"></script>
+</body>
+</html>

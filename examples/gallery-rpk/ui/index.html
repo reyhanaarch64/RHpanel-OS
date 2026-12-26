@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Galeri</title>
+  <style>
+    :root { color-scheme: light dark; font: 15px system-ui, sans-serif; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; background: #f3f5f9; color: #171923; }
+    main { width: min(100%, 900px); min-height: 100vh; margin: 0 auto; padding: 22px 16px 36px; }
+    header { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+    .brand { display: flex; width: 44px; height: 44px; align-items: center; justify-content: center; flex: none; border-radius: 15px; background: linear-gradient(135deg,#70e1c1,#3286ff); color: white; font-size: 25px; }
+    h1 { margin: 0; font-size: 23px; letter-spacing: -.5px; }
+    .subtitle { margin-top: 3px; color: #687080; font-size: 12px; }
+    .scan-form { display: flex; gap: 8px; padding: 8px; border: 1px solid #e0e4ec; border-radius: 18px; background: white; box-shadow: 0 5px 20px #1927470b; }
+    .scan-form input { min-width: 0; flex: 1; padding: 0 10px; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+    button { border: 0; font: inherit; cursor: pointer; }
+    .action { min-height: 44px; padding: 0 15px; border-radius: 13px; background: #2877ed; color: white; font-weight: 700; white-space: nowrap; }
+    .action.secondary { background: #e9edf5; color: #323a4a; }
+    .action:disabled { cursor: default; opacity: .5; }
+    .hint { margin: 10px 3px 14px; color: #737b89; font-size: 12px; line-height: 1.5; }
+    .status { min-height: 24px; margin: 10px 3px; color: #495264; font-size: 13px; }
+    .gallery-head { display: flex; align-items: center; justify-content: space-between; margin: 20px 3px 12px; }
+    .count { font-size: 14px; font-weight: 700; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .photo { position: relative; display: block; aspect-ratio: 1; overflow: hidden; border-radius: 14px; background: #e3e7ef; color: #737b89; }
+    .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .15s; }
+    .photo.loaded img { opacity: 1; }
+    .photo .placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 28px; }
+    .photo .filename { position: absolute; right: 0; bottom: 0; left: 0; overflow: hidden; padding: 20px 7px 6px; background: linear-gradient(transparent,#0009); color: white; font-size: 10px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+    .photo.failed { background: #f4d8d7; color: #a33531; }
+    .empty { padding: 42px 18px; border-radius: 18px; background: white; color: #737b89; text-align: center; line-height: 1.6; }
+    .empty strong { display: block; margin-bottom: 5px; color: #343b49; font-size: 15px; }
+    .more { display: block; width: 100%; margin: 14px 0; }
+    .errors { margin-top: 16px; padding: 13px; border: 1px solid #f2cfbd; border-radius: 14px; background: #fff5ed; color: #803f24; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+    .viewer { position: fixed; z-index: 10; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px; background: #08090dee; color: white; }
+    .viewer[hidden] { display: none; }
+    .viewer img { max-width: 100%; max-height: calc(100% - 70px); object-fit: contain; }
+    .viewer-name { max-width: 100%; margin-top: 12px; overflow-wrap: anywhere; font-size: 13px; }
+    .viewer-close { position: absolute; top: max(14px, env(safe-area-inset-top)); right: 14px; width: 44px; height: 44px; border-radius: 50%; background: #ffffff24; color: white; font-size: 26px; }
+    @media (max-width: 460px) {
+      main { padding: 18px 10px 28px; }
+      .scan-form { gap: 5px; padding: 6px; }
+      .action { padding: 0 11px; }
+      .grid { gap: 5px; }
+      .photo { border-radius: 10px; }
+    }
+    @media (prefers-color-scheme: dark) {
+      body { background: #101116; color: #f4f5f8; }
+      .subtitle, .hint, .status { color: #a4aab7; }
+      .scan-form, .empty { border-color: #30333d; background: #1b1d25; }
+      .action.secondary { background: #30333d; color: #f4f5f8; }
+      .empty strong { color: #f4f5f8; }
+      .photo { background: #292c35; }
+      .errors { border-color: #68452f; background: #302219; color: #f4c9ae; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <span class="brand" aria-hidden="true">▧</span>
+      <div><h1>Galeri</h1><div class="subtitle">Penampil gambar lokal</div></div>
+    </header>
+    <form class="scan-form" id="scanForm">
+      <input id="rootPath" type="text" value="/root" aria-label="Folder awal scan" spellcheck="false" autocapitalize="off">
+      <button class="action" id="scanButton" type="submit">Scan</button>
+      <button class="action secondary" id="cancelButton" type="button" disabled>Batal</button>
+    </form>
+    <p class="hint">Scan rekursif PNG/JPG di dalam scope filesystem RHpanel (default: /root). Folder dan file yang namanya diawali titik serta symlink dilewati.</p>
+    <div class="status" id="status" role="status">Tentukan folder awal lalu tekan Scan.</div>
+    <div class="gallery-head"><span class="count" id="count">0 gambar</span></div>
+    <div class="grid" id="gallery"></div>
+    <button class="action secondary more" id="moreButton" type="button" hidden></button>
+    <div class="errors" id="errors" hidden></div>
+  </main>
+  <div class="viewer" id="viewer" hidden>
+    <button class="viewer-close" id="closeViewer" type="button" aria-label="Tutup">×</button>
+    <img id="viewerImage" alt="">
+    <div class="viewer-name" id="viewerName"></div>
+  </div>
+  <script>
+    const $ = selector => document.querySelector(selector);
+    const rootInput = $('#rootPath');
+    const scanButton = $('#scanButton');
+    const cancelButton = $('#cancelButton');
+    const gallery = $('#gallery');
+    const status = $('#status');
+    const count = $('#count');
+    const moreButton = $('#moreButton');
+    const errorsBox = $('#errors');
+    const viewer = $('#viewer');
+    const viewerImage = $('#viewerImage');
+    const viewerName = $('#viewerName');
+    const PAGE_SIZE = 36;
+    let images = [];
+    let shown = 0;
+    let scanning = false;
+    let cancelRequested = false;
+    let imageUrls = new Map();
+    let imageRequests = new Map();
+    let visibleImages = new Set();
+    let viewerPath = null;
+    let observer = null;
+
+    function setStatus(text) { status.textContent = text; }
+    function joinPath(parent, name) { return parent === '/' ? '/' + name : parent.replace(/\/+$/, '') + '/' + name; }
+    function formatSize(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      const units = ['KB', 'MB', 'GB'];
+      let size = bytes, index = -1;
+      do { size /= 1024; index++; } while (size >= 1024 && index < units.length - 1);
+      return size.toFixed(size >= 10 ? 0 : 1) + ' ' + units[index];
+    }
+    async function listDirectory(path, visit) {
+      let offset = 0;
+      while (!cancelRequested) {
+        const page = await RHpanel.files.list(path, offset);
+        for (const item of page.items || []) {
+          if (cancelRequested) return;
+          visit(item);
+        }
+        if (page.nextOffset == null) return;
+        if (!Number.isSafeInteger(page.nextOffset) || page.nextOffset <= offset) {
+          throw new Error('pagination folder tidak valid');
+        }
+        offset = page.nextOffset;
+      }
+    }
+    function releaseUrl(path) {
+      const url = imageUrls.get(path);
+      if (!url || viewerPath === path) return;
+      URL.revokeObjectURL(url);
+      imageUrls.delete(path);
+    }
+    function clearImageUrls() {
+      for (const url of imageUrls.values()) URL.revokeObjectURL(url);
+      imageUrls.clear();
+      imageRequests.clear();
+      visibleImages.clear();
+    }
+    async function imageUrl(image) {
+      if (imageUrls.has(image.path)) return imageUrls.get(image.path);
+      if (imageRequests.has(image.path)) return imageRequests.get(image.path);
+      const request = RHpanel.files.readImage(image.path).then(asset => {
+        const raw = atob(asset.data);
+        const bytes = new Uint8Array(raw.length);
+        for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+        const url = URL.createObjectURL(new Blob([bytes], { type: asset.mime }));
+        imageUrls.set(image.path, url);
+        imageRequests.delete(image.path);
+        return url;
+      }).catch(error => {
+        imageRequests.delete(image.path);
+        throw error;
+      });
+      imageRequests.set(image.path, request);
+      return request;
+    }
+    async function loadThumbnail(image, img, card) {
+      try {
+        const url = await imageUrl(image);
+        if (!img.isConnected || !visibleImages.has(img)) {
+          releaseUrl(image.path);
+          return;
+        }
+        img.src = url;
+        card.classList.add('loaded');
+      } catch (error) {
+        if (!img.isConnected) return;
+        card.classList.add('failed');
+        card.title = error.message || 'Gambar tidak bisa dibuka';
+        card.querySelector('.placeholder').textContent = '!';
+      }
+    }
+    function closeViewer() {
+      const path = viewerPath;
+      viewerPath = null;
+      viewer.hidden = true;
+      viewerImage.removeAttribute('src');
+      if (path && ![...visibleImages].some(img => img.dataset.path === path)) releaseUrl(path);
+    }
+    async function showViewer(image) {
+      viewerPath = image.path;
+      viewer.hidden = false;
+      viewerImage.removeAttribute('src');
+      viewerName.textContent = image.path + ' · ' + formatSize(image.size);
+      try {
+        const url = await imageUrl(image);
+        if (viewerPath === image.path) viewerImage.src = url;
+      } catch (error) {
+        if (viewerPath === image.path) viewerName.textContent += ' · ' + (error.message || 'gagal membuka gambar');
+      }
+    }
+    function appendImages() {
+      const batch = images.slice(shown, shown + PAGE_SIZE);
+      for (const image of batch) {
+        const card = document.createElement('button');
+        card.className = 'photo';
+        card.type = 'button';
+        card.title = image.path;
+        const placeholder = document.createElement('span');
+        placeholder.className = 'placeholder';
+        placeholder.textContent = '▧';
+        const img = document.createElement('img');
+        img.alt = image.name;
+        img.dataset.path = image.path;
+        const label = document.createElement('span');
+        label.className = 'filename';
+        label.textContent = image.name;
+        card.append(placeholder, img, label);
+        card.onclick = () => showViewer(image);
+        gallery.append(card);
+        if (observer) observer.observe(img);
+        else {
+          visibleImages.add(img);
+          loadThumbnail(image, img, card);
+        }
+      }
+      shown += batch.length;
+      moreButton.hidden = shown >= images.length;
+      moreButton.textContent = 'Tampilkan lagi (' + (images.length - shown) + ' tersisa)';
+    }
+    function renderImages() {
+      gallery.textContent = '';
+      shown = 0;
+      clearImageUrls();
+      if (!images.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        const title = document.createElement('strong');
+        title.textContent = 'Belum ada gambar';
+        empty.append(title, document.createTextNode('Tidak ditemukan file PNG atau JPG yang bisa dibaca di folder ini.'));
+        gallery.append(empty);
+        moreButton.hidden = true;
+        return;
+      }
+      appendImages();
+    }
+    async function scan() {
+      if (scanning) return;
+      const root = rootInput.value.trim().replace(/\/+$/, '') || '/';
+      if (!root.startsWith('/')) {
+        setStatus('Path harus absolut, misalnya /root/Pictures.');
+        return;
+      }
+      scanning = true;
+      cancelRequested = false;
+      scanButton.disabled = true;
+      cancelButton.disabled = false;
+      moreButton.hidden = true;
+      errorsBox.hidden = true;
+      gallery.textContent = '';
+      images = [];
+      count.textContent = 'Memindai…';
+      const pending = [root];
+      const visited = new Set();
+      const errors = [];
+      let scanned = 0;
+      let startError = null;
+      while (pending.length && !cancelRequested) {
+        const directory = pending.pop();
+        if (visited.has(directory)) continue;
+        visited.add(directory);
+        scanned++;
+        try {
+          await listDirectory(directory, item => {
+            if (!item || typeof item.name !== 'string' || item.name.startsWith('.') || item.link) return;
+            const path = joinPath(directory, item.name);
+            if (item.type === 'dir') pending.push(path);
+            else if (item.type === 'file' && /\.(png|jpe?g)$/i.test(item.name)) {
+              images.push({ path, name: item.name, size: item.size || 0 });
+            }
+          });
+        } catch (error) {
+          if (scanned === 1) {
+            startError = error.message || 'akses ditolak';
+            break;
+          }
+          errors.push(directory + ': ' + (error.message || 'akses ditolak'));
+        }
+        if (scanned % 4 === 0 || !pending.length) {
+          setStatus((cancelRequested ? 'Membatalkan… ' : 'Memindai… ') + scanned + ' folder · ' + images.length + ' gambar');
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+      }
+      images.sort((a, b) => a.path.localeCompare(b.path, 'id', { numeric: true, sensitivity: 'base' }));
+      count.textContent = images.length + ' gambar';
+      renderImages();
+      let finalStatus;
+      if (startError) finalStatus = 'Folder awal tidak bisa dibaca: ' + startError;
+      else if (cancelRequested) finalStatus = 'Scan dibatalkan · ' + scanned + ' folder diperiksa.';
+      else finalStatus = 'Selesai · ' + scanned + ' folder diperiksa' + (errors.length ? ' · ' + errors.length + ' folder tidak bisa dibaca.' : '.');
+      setStatus(finalStatus);
+      if (startError) errors.unshift(root + ': ' + startError);
+      if (errors.length) {
+        errorsBox.hidden = false;
+        errorsBox.textContent = 'Folder yang dilewati (' + errors.length + '): ' + errors.slice(0, 8).join(' · ') +
+          (errors.length > 8 ? ' · dan ' + (errors.length - 8) + ' lainnya' : '');
+      }
+      scanning = false;
+      scanButton.disabled = false;
+      cancelButton.disabled = true;
+    }
+    $('#scanForm').addEventListener('submit', event => { event.preventDefault(); scan(); });
+    cancelButton.addEventListener('click', () => { cancelRequested = true; cancelButton.disabled = true; });
+    moreButton.addEventListener('click', appendImages);
+    $('#closeViewer').addEventListener('click', closeViewer);
+    viewer.addEventListener('click', event => { if (event.target === viewer) closeViewer(); });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && !viewer.hidden) closeViewer(); });
+    if ('IntersectionObserver' in window) {
+      observer = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          const img = entry.target;
+          if (entry.isIntersecting) {
+            visibleImages.add(img);
+            const image = images.find(item => item.path === img.dataset.path);
+            if (image && !img.src) loadThumbnail(image, img, img.closest('.photo'));
+          } else {
+            visibleImages.delete(img);
+            if (img.dataset.path !== viewerPath) {
+              releaseUrl(img.dataset.path);
+              img.removeAttribute('src');
+              img.closest('.photo').classList.remove('loaded');
+            }
+          }
+        }
+      }, { rootMargin: '260px' });
+    }
+  </script>
+</body>
+</html>

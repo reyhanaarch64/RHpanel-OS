@@ -1,0 +1,9 @@
+{
+  "id": "rhpanel.gallery",
+  "name": "Galeri",
+  "version": "1.0.0",
+  "description": "Cari dan lihat gambar PNG/JPG dalam scope filesystem RHpanel",
+  "entry": "ui/index.html",
+  "icon": "assets/icon.png",
+  "permissions": ["filesystem.read"]
+}

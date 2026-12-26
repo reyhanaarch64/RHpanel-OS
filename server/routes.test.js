@@ -1,0 +1,114 @@
+'use strict';
+
+// uji handler route tanpa express: app tiruan mencatat route lalu dipanggil langsung
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { HttpError, wrap } = require('./lib/errors');
+const { createAuth } = require('./middleware/auth');
+const { createAudit } = require('./lib/audit');
+const registerPrefs = require('./routes/prefs');
+const registerWallpapers = require('./routes/wallpapers');
+const registerSecurity = require('./routes/security');
+const registerLang = require('./routes/lang');
+const { fakeApp, tmp } = require('./testkit');
+
+const png = () => {
+  const b = Buffer.alloc(64);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b, 0);
+  return b;
+};
+
+test('settings dan layout: default, normalisasi, persist', async () => {
+  const dataDir = tmp();
+  const app = fakeApp();
+  registerPrefs(app, { wrap, dataDir });
+  assert.equal((await app.call('GET', '/api/settings')).body.theme, 'auto');
+  const put = await app.call('PUT', '/api/settings', { body: { theme: 'dark', home: { cols: 99 }, hacker: 1 } });
+  assert.equal(put.body.theme, 'dark');
+  assert.equal(put.body.home.cols, 6);
+  assert.equal('hacker' in put.body, false);
+  assert.equal((await app.call('GET', '/api/settings')).body.theme, 'dark');
+  assert.equal((await app.call('GET', '/api/layout')).body.layout, null);
+  await app.call('PUT', '/api/layout', { body: { pages: [{ items: [{ t: 'app', id: 'files' }, { t: 'app', id: 'files' }] }], dock: [], hidden: ['x'] } });
+  const layout = (await app.call('GET', '/api/layout')).body.layout;
+  assert.equal(layout.pages[0].items.length, 1);
+  assert.deepEqual(layout.hidden, ['x']);
+  assert.equal(fs.statSync(path.join(dataDir, 'settings.json')).mode & 0o077, 0, 'file privat');
+});
+
+test('wallpaper: upload, list, ambil, tolak bukan gambar/svg, hapus', async () => {
+  const dataDir = tmp();
+  const app = fakeApp();
+  registerWallpapers(app, { wrap, HttpError, guard: async p => p, dataDir });
+  const up = await app.call('POST', '/api/wallpapers', { body: { data: png().toString('base64') } });
+  assert.match(up.body.id, /^[a-f0-9]{16}\.png$/);
+  assert.equal((await app.call('GET', '/api/wallpapers')).body.items.length, 1);
+  const got = await app.call('GET', '/api/wallpapers/' + up.body.id);
+  assert.equal(got.headers['Content-Type'], 'image/png');
+  const svg = await app.call('POST', '/api/wallpapers', { body: { data: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg">'.padEnd(64, ' ')).toString('base64') } });
+  assert.equal(svg.status, 400);
+  assert.equal(svg.body.code, 'err.wallpaper_format');
+  assert.equal((await app.call('GET', '/api/wallpapers/..%2Fetc')).status, 404);
+  const file = path.join(dataDir, 'x.png');
+  fs.writeFileSync(file, png());
+  assert.equal((await app.call('POST', '/api/wallpapers', { body: { path: file } })).body.id, up.body.id, 'konten sama = id sama');
+  await app.call('DELETE', '/api/wallpapers/' + up.body.id);
+  assert.equal((await app.call('GET', '/api/wallpapers')).body.items.length, 0);
+});
+
+test('security: ganti token, token lama salah, unban, audit, edit panel.conf', async () => {
+  const dir = tmp();
+  const tokenFile = path.join(dir, 'token.txt');
+  fs.writeFileSync(tokenFile, 'token-lama-123456\n');
+  const confPath = path.join(dir, 'panel.conf');
+  fs.writeFileSync(confPath, '# komentar\nmax_terminals = 8\n');
+  const audit = createAudit();
+  const auth = createAuth('token-lama-123456', { crypto, maxFail: 2, banMs: 60000, onEvent: (t, d) => audit.add(t, d) });
+  const state = { terminalSessions: new Map(), tickets: new Map(), websocketTickets: new Map() };
+  const config = { version: '0.2.0', user: { name: 'u', uid: 1, home: dir }, mode: 'user', isFull: false, scope: dir, confPath, dataDir: dir, appsDir: dir, public: { max_terminals: 8 }, warnings: [], tokenFile, maxFail: 2, banMs: 60000, trustProxy: 0 };
+  const app = fakeApp();
+  registerSecurity(app, { wrap, HttpError, auth, audit, config, state, appRoot: dir });
+  const bad = await app.call('POST', '/api/security/token', { body: { current: 'salah', next: 'token-baru-123456' }, headers: { authorization: 'Bearer token-lama-123456' } });
+  assert.equal(bad.body.code, 'err.token_current_wrong');
+  const weak = await app.call('POST', '/api/security/token', { body: { current: 'token-lama-123456', next: 'pendek' }, headers: { authorization: 'Bearer token-lama-123456' } });
+  assert.equal(weak.body.code, 'err.token_new_weak');
+  const ok = await app.call('POST', '/api/security/token', { body: { current: 'token-lama-123456', next: 'token-baru-123456' }, headers: { authorization: 'Bearer token-lama-123456' } });
+  assert.equal(ok.body.ok, true);
+  assert.equal(fs.readFileSync(tokenFile, 'utf8').trim(), 'token-baru-123456');
+  const next = () => { throw new Error('tidak boleh lolos'); };
+  const res = { status() { return this; }, json() { return this; }, set() { return this; } };
+  let passed = false;
+  auth({ headers: { authorization: 'Bearer token-baru-123456' }, socket: { remoteAddress: '1.1.1.1' } }, res, () => { passed = true; });
+  assert.ok(passed, 'token baru diterima');
+  auth({ headers: { authorization: 'Bearer token-lama-123456' }, socket: { remoteAddress: '2.2.2.2' } }, res, next);
+  auth({ headers: { authorization: 'Bearer token-lama-123456' }, socket: { remoteAddress: '2.2.2.2' } }, res, next);
+  const info = (await app.call('GET', '/api/security')).body;
+  assert.equal(info.bans[0].ip, '2.2.2.2');
+  assert.ok(info.audit.some(e => e.type === 'auth.ban'));
+  await app.call('POST', '/api/security/unban', { body: { ip: '2.2.2.2' } });
+  assert.equal((await app.call('GET', '/api/security')).body.bans.length, 0);
+  const locked = await app.call('PUT', '/api/system/conf', { body: { port: 1 } });
+  assert.equal(locked.body.code, 'err.conf_key_locked');
+  const range = await app.call('PUT', '/api/system/conf', { body: { max_terminals: 9999 } });
+  assert.equal(range.body.code, 'err.conf_value_range');
+  await app.call('PUT', '/api/system/conf', { body: { max_terminals: 4 } });
+  assert.equal(fs.readFileSync(confPath, 'utf8'), '# komentar\nmax_terminals = 4\n');
+});
+
+test('lang: list gabungan, file bawaan, nama file berbahaya ditolak', async () => {
+  const userDir = tmp();
+  fs.writeFileSync(path.join(userDir, 'list.json'), JSON.stringify({ 'fr_FR.lang': 'Français' }));
+  fs.writeFileSync(path.join(userDir, 'fr_FR.lang'), 'ui.x = salut');
+  const app = fakeApp();
+  registerLang(app, { wrap, HttpError, appRoot: path.join(__dirname, '..'), userLangDir: userDir });
+  const list = (await app.call('GET', '/lang/list.json')).body;
+  assert.equal(list['id_ID.lang'], 'Bahasa Indonesia');
+  assert.equal(list['fr_FR.lang'], 'Français');
+  assert.match((await app.call('GET', '/lang/id_ID.lang')).body, /ui\.masuk/);
+  assert.equal((await app.call('GET', '/lang/fr_FR.lang')).body, 'ui.x = salut');
+  assert.equal((await app.call('GET', '/lang/..%2Fpackage.json')).status, 404);
+  assert.equal((await app.call('GET', '/lang/evil.lang')).status, 404);
+});

@@ -1,0 +1,624 @@
+'use strict';
+
+// App Settings bawaan + penerapan pengaturan ke UI. data tersimpan di server (settings.json).
+const SETTINGS_DEFAULTS = {
+  theme: 'auto', accent: '#3478f6', fontScale: 1, reduceMotion: false, iconShape: 'squircle', language: 'id_ID',
+  wallpaper: { id: null, dim: 20, blur: 0, parallax: true },
+  home: { cols: 4, dockSlots: 4, labels: true }, apps: { maxLive: 0 },
+  files: { showHidden: false, sort: 'name', startPath: '' },
+  terminal: { fontSize: 14, scrollback: 5000, shell: '/bin/bash' },
+  editor: { tabSize: 2, wrap: false }, security: { autoLockMinutes: 0 }
+};
+const ACCENTS = ['#3478f6', '#14a889', '#9457eb', '#ff453a', '#ff9f0a', '#e0457b'];
+const settingsStack = [];
+let settingsSaveTimer = null;
+let lockTimer = null;
+
+function cfg() {
+  if (!window.RH_SETTINGS) window.RH_SETTINGS = JSON.parse(JSON.stringify(SETTINGS_DEFAULTS));
+  return window.RH_SETTINGS;
+}
+function setSetting(path, value) {
+  const keys = path.split('.');
+  let node = cfg();
+  keys.slice(0, -1).forEach(key => { node = node[key]; });
+  node[keys[keys.length - 1]] = value;
+  applySettings();
+  clearTimeout(settingsSaveTimer);
+  settingsSaveTimer = setTimeout(() => {
+    api('PUT', '/settings', cfg(), { quiet: true }).then(saved => { if (saved) window.RH_SETTINGS = saved; }).catch(() => {});
+  }, 600);
+}
+
+// ---------- penerapan ----------
+function applySettings() {
+  const s = cfg();
+  const root = document.documentElement;
+  if (s.accent && s.accent.toLowerCase() !== SETTINGS_DEFAULTS.accent) root.style.setProperty('--tint', s.accent);
+  else root.style.removeProperty('--tint');
+  root.style.zoom = s.fontScale && s.fontScale !== 1 ? String(s.fontScale) : '';
+  root.classList.toggle('reduce-motion', !!s.reduceMotion);
+  root.dataset.iconShape = s.iconShape || 'squircle';
+  if (window.vpsTheme && window.vpsTheme.get() !== s.theme) window.vpsTheme.set(s.theme);
+  if (typeof S !== 'undefined') {
+    S.hidden = !!s.files.showHidden;
+    LS.set('vpsacc_hidden', S.hidden ? '1' : '0');
+  }
+  if (typeof termFontSize !== 'undefined' && s.terminal.fontSize) {
+    termFontSize = Math.max(8, Math.min(28, s.terminal.fontSize));
+    LS.set('vpsacc_term_fs', String(termFontSize));
+  }
+  applyWallpaper();
+  bumpLock();
+}
+function bumpLock() {
+  clearTimeout(lockTimer);
+  const minutes = cfg().security.autoLockMinutes;
+  if (!minutes || typeof S === 'undefined' || !S.token) return;
+  lockTimer = setTimeout(() => doLogout(tr('settings.locked')), minutes * 60000);
+}
+['pointerdown', 'keydown'].forEach(type => document.addEventListener(type, bumpLock, { passive: true, capture: true }));
+
+// ---------- wallpaper ----------
+const wallpaperCache = new Map();
+function wallpaperUrl(id) {
+  if (!wallpaperCache.has(id)) {
+    wallpaperCache.set(id, fetch('/api/wallpapers/' + id, { headers: { Authorization: 'Bearer ' + S.token } })
+      .then(response => (response.ok ? response.blob() : null))
+      .then(blob => (blob ? URL.createObjectURL(blob) : null))
+      .catch(() => null));
+  }
+  return wallpaperCache.get(id);
+}
+async function applyWallpaper() {
+  const layer = $('#osWallpaper');
+  const dim = $('#osWallpaperDim');
+  if (!layer || !dim) return;
+  const w = cfg().wallpaper;
+  if (!w.id || !S.token) { layer.style.backgroundImage = ''; layer.classList.remove('on'); dim.style.opacity = '0'; return; }
+  const url = await wallpaperUrl(w.id);
+  if (!url) { layer.classList.remove('on'); return; }
+  layer.style.backgroundImage = 'url("' + url + '")';
+  layer.style.filter = w.blur ? 'blur(' + w.blur + 'px)' : '';
+  layer.classList.add('on');
+  dim.style.opacity = String(w.dim / 100);
+}
+async function imageToPayload(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 1920 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  let blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.86));
+  if (!blob || blob.type !== 'image/webp') blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.88));
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  return dataUrl.slice(dataUrl.indexOf(',') + 1);
+}
+function pickLocalFile(accept) {
+  return new Promise(resolve => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept;
+    input.onchange = () => resolve(input.files && input.files[0] ? input.files[0] : null);
+    input.click();
+  });
+}
+async function uploadWallpaperFromDevice() {
+  const file = await pickLocalFile('image/*');
+  if (!file) return;
+  const data = await run(() => imageToPayload(file));
+  if (!data) return;
+  const result = await run(() => api('POST', '/wallpapers', { data }));
+  if (result) { setSetting('wallpaper.id', result.id); renderSettings(); }
+}
+// penjelajah folder sederhana untuk memilih gambar di disk server (dalam scope panel)
+function pickDiskImage(startPath) {
+  return new Promise(resolve => {
+    const browse = async dir => {
+      const listing = await run(() => api('GET', '/list?path=' + enc(dir)));
+      if (!listing) { resolve(null); return; }
+      const rows = [];
+      if (listing.parent) rows.push({ label: '..', icon: 'arrow_upward', fn: () => browse(listing.parent) });
+      const items = listing.items.filter(it => it.type === 'dir' || /\.(png|jpe?g|webp|avif)$/i.test(it.name)).slice(0, 250);
+      items.sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : (a.type === 'dir' ? -1 : 1)));
+      items.forEach(it => {
+        const next = listing.path.replace(/\/$/, '') + '/' + it.name;
+        rows.push(it.type === 'dir'
+          ? { label: it.name, icon: 'folder', fn: () => browse(next) }
+          : { label: it.name, icon: 'image', sub: fmtSize(it.size), fn: () => resolve(next) });
+      });
+      if (!items.length) rows.push({ label: tr('settings.no_images_here'), icon: 'info', dim: true, fn: null });
+      sheet(listing.path, rows, { onclose: () => {} });
+    };
+    browse(startPath);
+  });
+}
+async function pickWallpaperFromDisk() {
+  const path = await pickDiskImage((S.sys && S.sys.home) || S.home || '/');
+  if (!path) return;
+  const result = await run(() => api('POST', '/wallpapers', { path }));
+  if (result) { setSetting('wallpaper.id', result.id); renderSettings(); }
+}
+
+// ---------- komponen UI ----------
+function stGroup(title) {
+  const box = h('div', 'st-group');
+  if (title) box.append(h('div', 'st-group-title', title));
+  const card = h('div', 'st-card');
+  box.append(card);
+  box.card = card;
+  return box;
+}
+function stRow(o) {
+  const row = h('button', 'st-row' + (o.danger ? ' danger' : ''));
+  row.type = 'button';
+  if (o.icon) {
+    const icon = h('span', 'st-icon');
+    icon.style.background = o.color || 'var(--tint)';
+    icon.append(ic(o.icon));
+    row.append(icon);
+  }
+  const main = h('span', 'st-main');
+  main.append(h('span', 'st-label', o.label));
+  if (o.sub) main.append(h('span', 'st-sub', o.sub));
+  row.append(main);
+  if (o.value !== undefined) row.append(h('span', 'st-value', String(o.value)));
+  if (o.check) row.append(ic('check'));
+  else if (o.chevron) row.append(ic('chevron_right'));
+  if (o.fn) row.onclick = o.fn; else row.disabled = true;
+  return row;
+}
+function stToggle(label, value, onChange, sub) {
+  const row = h('div', 'st-row static');
+  const main = h('span', 'st-main');
+  main.append(h('span', 'st-label', label));
+  if (sub) main.append(h('span', 'st-sub', sub));
+  const sw = h('button', 'st-switch' + (value ? ' on' : ''));
+  sw.type = 'button';
+  sw.setAttribute('role', 'switch');
+  sw.setAttribute('aria-checked', value ? 'true' : 'false');
+  sw.onclick = () => {
+    const next = !sw.classList.contains('on');
+    sw.classList.toggle('on', next);
+    sw.setAttribute('aria-checked', next ? 'true' : 'false');
+    onChange(next);
+  };
+  row.append(main, sw);
+  return row;
+}
+function stSlider(label, min, max, step, value, fmt, onChange) {
+  const row = h('div', 'st-row static col');
+  const head = h('div', 'st-slider-head');
+  const val = h('span', 'st-value', fmt(value));
+  head.append(h('span', 'st-label', label), val);
+  const input = document.createElement('input');
+  input.type = 'range';
+  input.min = String(min);
+  input.max = String(max);
+  input.step = String(step);
+  input.value = String(value);
+  input.className = 'st-range';
+  input.oninput = () => { val.textContent = fmt(Number(input.value)); };
+  input.onchange = () => onChange(Number(input.value));
+  row.append(head, input);
+  return row;
+}
+function stStepper(label, min, max, value, onChange, fmt) {
+  const row = h('div', 'st-row static');
+  row.append(h('span', 'st-main', label));
+  const box = h('span', 'st-stepper');
+  const val = h('span', 'st-value', fmt ? fmt(value) : String(value));
+  let current = value;
+  const make = (icon, delta) => {
+    const b = h('button', null);
+    b.type = 'button';
+    b.append(ic(icon));
+    b.onclick = () => {
+      const next = Math.max(min, Math.min(max, current + delta));
+      if (next === current) return;
+      current = next;
+      val.textContent = fmt ? fmt(current) : String(current);
+      onChange(current);
+    };
+    return b;
+  };
+  box.append(make('remove', -1), val, make('add', 1));
+  row.append(box);
+  return row;
+}
+function stSeg(options, value, onChange) {
+  const seg = h('div', 'st-seg');
+  options.forEach(([val, label]) => {
+    const b = h('button', val === value ? 'on' : '', label);
+    b.type = 'button';
+    b.onclick = () => { onChange(val); seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
+    seg.append(b);
+  });
+  const row = h('div', 'st-row static');
+  row.append(seg);
+  return row;
+}
+function stNote(text) { return h('div', 'st-note', text); }
+function formatBytes(n) {
+  if (n < 1024) return n + ' B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
+  return (n / 1073741824).toFixed(2) + ' GB';
+}
+
+// ---------- navigasi halaman ----------
+const SETTINGS_PAGES = {};
+function openSettings() {
+  settingsStack.length = 0;
+  settingsStack.push({ id: 'root' });
+  renderSettings();
+}
+function pushSettings(id, params) { settingsStack.push({ id, params }); renderSettings(); }
+function popSettings() {
+  if (settingsStack.length > 1) { settingsStack.pop(); renderSettings(); return true; }
+  return false;
+}
+function settingsTitle() {
+  const top = settingsStack[settingsStack.length - 1];
+  const page = top && SETTINGS_PAGES[top.id];
+  return page ? page.title(top.params) : tr('app.settings');
+}
+function renderSettings() {
+  const body = $('#osSettingsBody');
+  if (!body) return;
+  const top = settingsStack[settingsStack.length - 1] || { id: 'root' };
+  const page = SETTINGS_PAGES[top.id];
+  body.textContent = '';
+  body.append(h('div', 'os-screen-title', page.title(top.params)));
+  page.render(body, top.params);
+  $('#navTitle').textContent = page.title(top.params);
+  $('#osSettingsView').scrollTop = 0;
+}
+const goto = id => () => pushSettings(id);
+
+SETTINGS_PAGES.root = {
+  title: () => tr('app.settings'),
+  render(body) {
+    const g1 = stGroup();
+    g1.card.append(
+      stRow({ icon: 'palette', color: '#ff9f0a', label: tr('settings.appearance'), chevron: true, fn: goto('appearance') }),
+      stRow({ icon: 'language', color: '#0a84ff', label: tr('settings.language'), value: (I18N.list().find(l => l.code === I18N.current()) || {}).name || '', chevron: true, fn: goto('language') }),
+      stRow({ icon: 'home', color: '#5e5ce6', label: tr('settings.home'), chevron: true, fn: goto('home') }),
+      stRow({ icon: 'apps', color: '#14a889', label: tr('settings.apps'), chevron: true, fn: goto('apps') })
+    );
+    const g2 = stGroup();
+    g2.card.append(
+      stRow({ icon: 'terminal', color: '#292e3b', label: tr('settings.terminal_files'), chevron: true, fn: goto('tools') }),
+      stRow({ icon: 'shield', color: '#ff453a', label: tr('settings.security'), chevron: true, fn: goto('security') })
+    );
+    const g3 = stGroup();
+    g3.card.append(
+      stRow({ icon: 'dns', color: '#636366', label: tr('settings.system'), chevron: true, fn: goto('system') }),
+      stRow({ icon: 'backup', color: '#30b0c7', label: tr('settings.backup'), chevron: true, fn: goto('backup') }),
+      stRow({ icon: 'info', color: '#8e8e93', label: tr('settings.about'), chevron: true, fn: goto('about') })
+    );
+    const g4 = stGroup();
+    g4.card.append(stRow({ icon: 'logout', color: '#ff453a', label: tr('files.keluar'), danger: true, fn: () => doLogout() }));
+    body.append(g1, g2, g3, g4);
+  }
+};
+
+SETTINGS_PAGES.appearance = {
+  title: () => tr('settings.appearance'),
+  render(body) {
+    const s = cfg();
+    const theme = stGroup(tr('settings.theme'));
+    theme.card.append(stSeg([['auto', tr('theme.otomatis')], ['light', tr('theme.terang')], ['dark', tr('theme.gelap')]], s.theme, v => setSetting('theme', v)));
+    const accent = stGroup(tr('settings.accent'));
+    const sw = h('div', 'st-row static st-swatches');
+    ACCENTS.forEach(color => {
+      const b = h('button', 'st-swatch' + (color === s.accent ? ' on' : ''));
+      b.type = 'button';
+      b.style.background = color;
+      b.onclick = () => { setSetting('accent', color); sw.querySelectorAll('.st-swatch').forEach(x => x.classList.toggle('on', x === b)); };
+      sw.append(b);
+    });
+    accent.card.append(sw);
+    const look = stGroup(tr('settings.display'));
+    look.card.append(
+      stSlider(tr('settings.ui_scale'), 0.85, 1.3, 0.05, s.fontScale, v => Math.round(v * 100) + '%', v => setSetting('fontScale', v)),
+      stToggle(tr('settings.reduce_motion'), s.reduceMotion, v => setSetting('reduceMotion', v)),
+      stSeg([['squircle', tr('settings.shape_squircle')], ['circle', tr('settings.shape_circle')], ['square', tr('settings.shape_square')]], s.iconShape, v => setSetting('iconShape', v))
+    );
+    const wall = stGroup();
+    wall.card.append(stRow({ icon: 'wallpaper', color: '#bf5af2', label: tr('settings.wallpaper'), chevron: true, fn: goto('wallpaper') }));
+    body.append(theme, accent, look, wall);
+  }
+};
+
+SETTINGS_PAGES.wallpaper = {
+  title: () => tr('settings.wallpaper'),
+  async render(body) {
+    const w = cfg().wallpaper;
+    const actions = stGroup();
+    actions.card.append(
+      stRow({ icon: 'upload', label: tr('settings.wp_upload'), fn: uploadWallpaperFromDevice }),
+      stRow({ icon: 'folder_open', label: tr('settings.wp_disk'), fn: pickWallpaperFromDisk }),
+      stRow({ icon: 'hide_image', label: tr('settings.wp_none'), check: !w.id, fn: () => { setSetting('wallpaper.id', null); renderSettings(); } })
+    );
+    const adjust = stGroup(tr('settings.wp_adjust'));
+    adjust.card.append(
+      stSlider(tr('settings.wp_dim'), 0, 80, 5, w.dim, v => v + '%', v => setSetting('wallpaper.dim', v)),
+      stSlider(tr('settings.wp_blur'), 0, 24, 1, w.blur, v => v + ' px', v => setSetting('wallpaper.blur', v))
+    );
+    const library = stGroup(tr('settings.wp_library'));
+    const grid = h('div', 'st-thumbs');
+    library.card.append(grid);
+    body.append(actions, adjust, library);
+    const data = await api('GET', '/wallpapers').catch(() => ({ items: [] }));
+    if (!data.items.length) { grid.append(h('div', 'st-note', tr('settings.wp_empty'))); return; }
+    data.items.forEach(async item => {
+      const b = h('button', 'st-thumb' + (item.id === w.id ? ' on' : ''));
+      b.type = 'button';
+      wallpaperUrl(item.id).then(url => { if (url) b.style.backgroundImage = 'url("' + url + '")'; });
+      b.onclick = () => { setSetting('wallpaper.id', item.id); renderSettings(); };
+      let timer = null;
+      b.addEventListener('pointerdown', () => { timer = setTimeout(async () => {
+        timer = null;
+        if (await confirmD(tr('settings.wp_delete_q'), '', tr('files.hapus'), true)) {
+          await run(() => api('DELETE', '/wallpapers/' + item.id));
+          if (cfg().wallpaper.id === item.id) setSetting('wallpaper.id', null);
+          renderSettings();
+        }
+      }, 600); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(type => b.addEventListener(type, () => clearTimeout(timer)));
+      grid.append(b);
+    });
+    body.append(stNote(tr('settings.wp_hint')));
+  }
+};
+
+SETTINGS_PAGES.language = {
+  title: () => tr('settings.language'),
+  render(body) {
+    const g = stGroup();
+    I18N.list().forEach(lang => {
+      g.card.append(stRow({
+        label: lang.name, sub: lang.code, check: lang.code === I18N.current(),
+        fn: async () => {
+          await I18N.setLanguage(lang.code);
+          setSetting('language', lang.code);
+          renderSettings();
+          toast(tr('settings.lang_applied'));
+        }
+      }));
+    });
+    body.append(g, stNote(tr('settings.lang_note')));
+  }
+};
+
+SETTINGS_PAGES.home = {
+  title: () => tr('settings.home'),
+  render(body) {
+    const h0 = cfg().home;
+    const g = stGroup();
+    g.card.append(
+      stStepper(tr('settings.cols'), 3, 6, h0.cols, v => { setSetting('home.cols', v); renderLauncher(); }),
+      stStepper(tr('settings.dock_slots'), 3, 6, h0.dockSlots, v => { setSetting('home.dockSlots', v); renderLauncher(); }),
+      stToggle(tr('settings.labels'), h0.labels, v => { setSetting('home.labels', v); renderLauncher(); })
+    );
+    const reset = stGroup();
+    reset.card.append(stRow({ icon: 'restart_alt', color: '#ff453a', label: tr('os.reset_layout'), danger: true, fn: resetLayout }));
+    body.append(g, reset);
+  }
+};
+
+SETTINGS_PAGES.apps = {
+  title: () => tr('settings.apps'),
+  async render(body) {
+    const live = cfg().apps.maxLive;
+    const g = stGroup(tr('settings.background'));
+    const opts = [0, 1, 2, 3, 4, 6, 8, 12, 16];
+    g.card.append(stRow({
+      icon: 'memory', color: '#14a889', label: tr('settings.max_live'), sub: tr('settings.max_live_sub'),
+      value: live ? String(live) : tr('settings.auto'), chevron: true,
+      fn: () => sheet(tr('settings.max_live'), opts.map(n => ({
+        label: n ? String(n) : tr('settings.auto'), tick: n === live,
+        fn: () => { setSetting('apps.maxLive', n); renderSettings(); }
+      })))
+    }));
+    body.append(g);
+    const list = stGroup(tr('settings.installed_apps'));
+    body.append(list);
+    const data = await api('GET', '/apps?usage=1').catch(() => ({ apps: [] }));
+    const apps = (data.apps || []).filter(a => !a.invalid);
+    if (!apps.length) { list.card.append(h('div', 'st-note', tr('os.belum_ada_aplikasi_tambahan_buka'))); return; }
+    apps.forEach(a => {
+      const perms = appPermissionsLabel(a);
+      list.card.append(stRow({
+        label: a.name, sub: formatBytes(a.dataSize || 0) + ' / ' + a.quotaMB + ' MB · ' + perms, chevron: true,
+        fn: () => sheet(a.name, [
+          { kv: [tr('common.versi'), a.version] },
+          { kv: [tr('settings.storage'), formatBytes(a.dataSize || 0) + ' / ' + a.quotaMB + ' MB'] },
+          { kv: [tr('os.permission'), perms] },
+          ...(a.native ? [{ kv: [tr('settings.native'), a.native.arch.join(', ')] }] : []),
+          { label: tr('os.uninstall'), icon: 'delete', red: true, fn: async () => { await uninstallOSApp(a); renderSettings(); } }
+        ])
+      }));
+    });
+  }
+};
+
+SETTINGS_PAGES.tools = {
+  title: () => tr('settings.terminal_files'),
+  render(body) {
+    const s = cfg();
+    const term = stGroup(tr('app.terminal'));
+    term.card.append(
+      stStepper(tr('settings.font_size'), 10, 24, s.terminal.fontSize, v => setSetting('terminal.fontSize', v)),
+      stSlider(tr('settings.scrollback'), 500, 50000, 500, s.terminal.scrollback, v => String(v), v => setSetting('terminal.scrollback', v)),
+      stRow({
+        label: tr('settings.shell'), value: s.terminal.shell, chevron: true,
+        fn: async () => {
+          const v = await promptD(tr('settings.shell'), tr('settings.shell_hint'), s.terminal.shell, tr('common.simpan'));
+          if (v && /^\/[A-Za-z0-9._\/-]{1,120}$/.test(v.trim())) { setSetting('terminal.shell', v.trim()); renderSettings(); }
+        }
+      })
+    );
+    const files = stGroup(tr('app.files'));
+    files.card.append(stToggle(tr('settings.show_hidden'), s.files.showHidden, v => setSetting('files.showHidden', v)));
+    const editor = stGroup(tr('settings.editor'));
+    editor.card.append(
+      stStepper(tr('settings.tab_size'), 2, 8, s.editor.tabSize, v => setSetting('editor.tabSize', v)),
+      stToggle(tr('editor.bungkus_baris'), s.editor.wrap, v => { setSetting('editor.wrap', v); LS.set('vpsacc_wrap', v ? '1' : '0'); })
+    );
+    body.append(term, files, editor, stNote(tr('settings.tools_note')));
+  }
+};
+
+SETTINGS_PAGES.security = {
+  title: () => tr('settings.security'),
+  async render(body) {
+    const g = stGroup();
+    const lockOpts = [0, 1, 5, 15, 30, 60, 120];
+    const cur = cfg().security.autoLockMinutes;
+    g.card.append(
+      stRow({ icon: 'key', color: '#ff9f0a', label: tr('settings.change_token'), chevron: true, fn: changeToken }),
+      stRow({
+        icon: 'lock_clock', color: '#5e5ce6', label: tr('settings.auto_lock'), sub: tr('settings.auto_lock_sub'),
+        value: cur ? tr('settings.minutes', { n: cur }) : tr('settings.off'), chevron: true,
+        fn: () => sheet(tr('settings.auto_lock'), lockOpts.map(n => ({
+          label: n ? tr('settings.minutes', { n }) : tr('settings.off'), tick: n === cur,
+          fn: () => { setSetting('security.autoLockMinutes', n); renderSettings(); }
+        })))
+      })
+    );
+    body.append(g);
+    const info = await api('GET', '/security').catch(() => null);
+    if (!info) return;
+    const lim = stGroup(tr('settings.limits'));
+    lim.card.append(
+      stRow({ label: tr('settings.max_failures'), value: info.limits.maxAuthFailures }),
+      stRow({ label: tr('settings.ban_minutes'), value: info.limits.banMinutes }),
+      stRow({ label: tr('settings.trust_proxy'), value: info.limits.trustProxy }),
+      stRow({ label: tr('settings.active_terminals'), value: info.sessions.terminals })
+    );
+    const bans = stGroup(tr('settings.bans'));
+    if (!info.bans.length) bans.card.append(h('div', 'st-note', tr('settings.no_bans')));
+    info.bans.forEach(ban => bans.card.append(stRow({
+      label: ban.ip, sub: ban.bannedUntil ? tr('settings.banned_until', { time: new Date(ban.bannedUntil).toLocaleTimeString(I18N.current().replace('_', '-')) }) : tr('settings.attempts', { n: ban.attempts }),
+      value: tr('settings.unban'),
+      fn: async () => { await run(() => api('POST', '/security/unban', { ip: ban.ip })); renderSettings(); }
+    })));
+    const audit = stGroup(tr('settings.audit'));
+    if (!info.audit.length) audit.card.append(h('div', 'st-note', tr('settings.no_audit')));
+    info.audit.slice(0, 30).forEach(ev => audit.card.append(stRow({
+      label: tr('settings.ev_' + ev.type.replace('.', '_')), sub: new Date(ev.at).toLocaleString(I18N.current().replace('_', '-')) + (ev.ip ? ' · ' + ev.ip : '')
+    })));
+    body.append(lim, bans, audit);
+  }
+};
+async function changeToken() {
+  const current = await promptD(tr('settings.change_token'), tr('settings.token_current'), '', tr('common.lanjut'));
+  if (!current) return;
+  const next = await promptD(tr('settings.change_token'), tr('settings.token_new'), '', tr('common.lanjut'));
+  if (!next) return;
+  const again = await promptD(tr('settings.change_token'), tr('settings.token_again'), '', tr('common.simpan'));
+  if (again !== next) { toast(tr('settings.token_mismatch'), 'err'); return; }
+  const result = await run(() => api('POST', '/security/token', { current: current.trim(), next: next.trim() }));
+  if (!result) return;
+  S.token = next.trim();
+  LS.set('vpsacc_token', S.token);
+  toast(tr('settings.token_changed'));
+}
+
+SETTINGS_PAGES.system = {
+  title: () => tr('settings.system'),
+  async render(body) {
+    const sys = await api('GET', '/system').catch(() => null);
+    if (!sys) return;
+    const info = stGroup(tr('settings.server'));
+    const kv = (k, v) => stRow({ label: k, value: v });
+    info.card.append(
+      kv(tr('settings.version'), sys.version), kv(tr('files.hostname'), sys.hostname), kv(tr('settings.user'), sys.user.name + ' (uid ' + sys.user.uid + ')'),
+      kv(tr('settings.scope_mode'), sys.mode + (sys.isFull ? '' : ' · ' + sys.scope)), kv(tr('files.node'), sys.node), kv(tr('files.sistem'), sys.platform + ' ' + sys.arch),
+      kv(tr('files.uptime'), tr('files.uptime_days', { d: Math.floor(sys.uptime / 86400), h: Math.floor((sys.uptime % 86400) / 3600) })),
+      kv('panel.conf', sys.confPath || tr('settings.default_conf')), kv(tr('settings.data_dir'), sys.dataDir), kv(tr('settings.data_size'), formatBytes(sys.dataBytes))
+    );
+    body.append(info);
+    if (sys.warnings.length) {
+      const warn = stGroup(tr('settings.warnings'));
+      sys.warnings.forEach(text => warn.card.append(h('div', 'st-note', text)));
+      body.append(warn);
+    }
+    const limits = stGroup(tr('settings.editable_limits'));
+    sys.editable.forEach(key => limits.card.append(stRow({
+      label: key, value: sys.conf[key] === undefined ? '' : sys.conf[key], chevron: true,
+      fn: async () => {
+        const v = await promptD(key, tr('settings.restart_needed'), String(sys.conf[key] === undefined ? '' : sys.conf[key]), tr('common.simpan'));
+        if (v === null || v === undefined || v === '') return;
+        const r = await run(() => api('PUT', '/system/conf', { [key]: Number(v) }));
+        if (r) { toast(tr('settings.saved_restart')); renderSettings(); }
+      }
+    })));
+    body.append(limits, stNote(tr('settings.restart_needed')));
+    if (typeof installEv !== 'undefined' && installEv) {
+      const pwa = stGroup();
+      pwa.card.append(stRow({ icon: 'install_mobile', label: tr('files.pasang_aplikasi'), fn: doInstall }));
+      body.append(pwa);
+    }
+  }
+};
+
+SETTINGS_PAGES.backup = {
+  title: () => tr('settings.backup'),
+  render(body) {
+    const g = stGroup();
+    g.card.append(
+      stRow({ icon: 'download', label: tr('settings.export'), fn: async () => {
+        const layout = await api('GET', '/layout').catch(() => ({ layout: null }));
+        const blob = new Blob([JSON.stringify({ app: 'rhpanel', version: S.sys && S.sys.version, exportedAt: new Date().toISOString(), settings: cfg(), layout: layout.layout }, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'rhpanel-settings.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      } }),
+      stRow({ icon: 'upload', label: tr('settings.import'), fn: async () => {
+        const file = await pickLocalFile('application/json,.json');
+        if (!file) return;
+        let data;
+        try { data = JSON.parse(await file.text()); } catch (error) { toast(tr('settings.import_invalid'), 'err'); return; }
+        if (!data || data.app !== 'rhpanel' || !data.settings) { toast(tr('settings.import_invalid'), 'err'); return; }
+        const saved = await run(() => api('PUT', '/settings', data.settings));
+        if (!saved) return;
+        window.RH_SETTINGS = saved;
+        if (data.layout) { const l = await run(() => api('PUT', '/layout', data.layout)); if (l) homeState.layout = l.layout; }
+        applySettings();
+        renderLauncher();
+        toast(tr('settings.import_done'));
+        renderSettings();
+      } })
+    );
+    body.append(g, stNote(tr('settings.backup_note')));
+  }
+};
+
+SETTINGS_PAGES.about = {
+  title: () => tr('settings.about'),
+  render(body) {
+    const g = stGroup();
+    g.card.append(
+      stRow({ label: 'RHpanel OS', value: (S.sys && S.sys.version) || '' }),
+      stRow({ label: tr('settings.license'), value: 'MIT' }),
+      stRow({ icon: 'cleaning_services', label: tr('settings.clear_cache'), fn: async () => {
+        if (window.caches) { const keys = await caches.keys(); await Promise.all(keys.map(k => caches.delete(k))); }
+        if (navigator.serviceWorker) { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister())); }
+        toast(tr('settings.cache_cleared'));
+        setTimeout(() => location.reload(), 700);
+      } })
+    );
+    body.append(g);
+  }
+};

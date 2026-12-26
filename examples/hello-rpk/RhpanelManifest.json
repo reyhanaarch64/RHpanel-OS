@@ -1,0 +1,13 @@
+{
+  "id": "rhpanel.hello",
+  "name": "Hello RHpanel",
+  "version": "1.0.0",
+  "description": "Contoh UI custom dan backend Node.js sandbox",
+  "entry": "ui/index.html",
+  "icon": "assets/icon.png",
+  "permissions": [],
+  "backend": {
+    "entry": "backend/index.js",
+    "autostart": true
+  }
+}
