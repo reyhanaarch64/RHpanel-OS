@@ -720,9 +720,6 @@ SETTINGS_PAGES.developer = {
       body.append(stNote(tr('settings.dev_unavailable')));
       return;
     }
-    body.append(stNote(tr('settings.filesystem_sampled_at', {
-      time: new Date(data.sampledAt).toLocaleString(I18N.current().replace('_', '-'))
-    })));
     body.append(stRow({
       icon: 'refresh', label: tr('settings.filesystem_refresh'),
       fn: () => renderSettings()

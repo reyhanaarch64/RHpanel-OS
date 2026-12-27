@@ -1,6 +1,6 @@
 # RHpanel OS
 
-Panel administrasi VPS pribadi berbasis Node.js/Express dengan antarmuka ala OS mobile: file manager, terminal interaktif, process manager, package manager, aplikasi pihak ketiga (`.rpk`), homescreen yang bisa diatur, dan app Pengaturan. Versi **0.9.0**.
+Panel administrasi VPS pribadi berbasis Node.js/Express dengan antarmuka ala OS mobile: file manager, terminal interaktif, process manager, package manager, aplikasi pihak ketiga (`.rpk`), homescreen yang bisa diatur, dan app Pengaturan. Versi **0.9.1**.
 
 Dibuat untuk dipakai sendiri. Panel ini memberi akses shell ke server, jadi perlakukan token seperti password root.
 

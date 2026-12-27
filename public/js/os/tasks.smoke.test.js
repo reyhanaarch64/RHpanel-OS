@@ -163,6 +163,26 @@ test('developer options requires seven hostname taps before contacting backend',
  run(`resetDeveloperTaps();`);
 });
 
+test('developer options page renders its menus when enabled', async () => {
+ const rows=[];
+ const originalApi=ctx.api, originalRow=ctx.stRow;
+ ctx.api=async(m,u)=>{
+  assert.equal(m,'GET');
+  assert.equal(u,'/developer/status');
+  return {enabled:true,features:{firewall:{available:false,reason:'permission_denied'}}};
+ };
+ ctx.stRow=row=>{rows.push(row);return mk()};
+ try {
+  await vm.runInContext(`SETTINGS_PAGES.developer.render(document.createElement('div'))`,ctx);
+  assert.ok(rows.some(row=>row.label==='settings.firewall'));
+  assert.ok(rows.some(row=>row.label==='settings.system_services'));
+  assert.ok(rows.some(row=>row.label==='settings.filesystem_access'));
+ } finally {
+  ctx.api=originalApi;
+  ctx.stRow=originalRow;
+ }
+});
+
 test('developer options can be enabled by root with restricted capabilities', async () => {
  const calls=[];
  const originalApi=ctx.api, originalRender=ctx.renderSettings;
