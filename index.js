@@ -32,6 +32,7 @@ const { createFirewallService } = require('./server/services/system/firewall/ser
 const { createSystemServices } = require('./server/services/system/system-services');
 const { createSystemDiagnostics } = require('./server/services/system/diagnostics');
 const { createSystemConfiguration } = require('./server/services/system/system-configuration');
+const { createSystemRuntimeTasks } = require('./server/services/system/runtime-tasks');
 const state = require('./server/state');
 const registerPublicShares = require('./server/routes/public-shares');
 const registerProcessRoutes = require('./server/routes/processes');
@@ -169,7 +170,15 @@ const systemConfiguration = createSystemConfiguration({
   isDeveloperEnabled: () => developerService.isDeveloperEnabled(),
   audit: event => audit.add('system.configuration', event)
 });
-registerDeveloperRoutes(app, { wrap, service: developerService, systemServices, systemDiagnostics, systemConfiguration });
+const systemRuntimeTasks = createSystemRuntimeTasks({
+  HttpError,
+  isDeveloperEnabled: () => developerService.isDeveloperEnabled(),
+  audit: event => audit.add('system.runtime', event)
+});
+registerDeveloperRoutes(app, {
+  wrap, service: developerService, systemServices, systemDiagnostics,
+  systemConfiguration, systemRuntimeTasks
+});
 
 const scriptJobs = registerScriptJobs(app, {
   wrap, HttpError, guard, rand, fs, os, spawn, StringDecoder, terminalSessions, stopAppBackends: apps.stopAll

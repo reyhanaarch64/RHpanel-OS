@@ -2,7 +2,10 @@
 
 const { systemInfo } = require('../services/system/info');
 
-function registerDeveloperRoutes(app, { wrap, service, systemServices, systemDiagnostics, systemConfiguration, getSystemInfo = systemInfo }) {
+function registerDeveloperRoutes(app, {
+  wrap, service, systemServices, systemDiagnostics, systemConfiguration,
+  systemRuntimeTasks, getSystemInfo = systemInfo
+}) {
   app.get('/api/system/info', wrap(async (req, res) => {
     res.json(getSystemInfo());
   }));
@@ -123,6 +126,22 @@ function registerDeveloperRoutes(app, { wrap, service, systemServices, systemDia
   }));
   app.post('/api/developer/configuration/rollback', wrap(async (req, res) => {
     res.json(await systemConfiguration.rollback((req.body || {}).backupId));
+  }));
+
+  app.get('/api/developer/runtime/status', wrap(async (req, res) => {
+    res.json(await systemRuntimeTasks.status());
+  }));
+  app.get('/api/developer/runtime', wrap(async (req, res) => {
+    res.json(await systemRuntimeTasks.overview());
+  }));
+  app.get('/api/developer/runtime/cron', wrap(async (req, res) => {
+    res.json(await systemRuntimeTasks.cronList());
+  }));
+  app.post('/api/developer/runtime/cron/preview', wrap(async (req, res) => {
+    res.json(await systemRuntimeTasks.previewCron(req.body || {}));
+  }));
+  app.post('/api/developer/runtime/cron/apply', wrap(async (req, res) => {
+    res.json(await systemRuntimeTasks.applyCron(req.body || {}));
   }));
 }
 
