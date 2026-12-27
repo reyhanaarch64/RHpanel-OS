@@ -80,3 +80,25 @@ test('setiap kode error server (err.*) ada di bahasa', () => {
   dirs.forEach(scan);
   assert.deepEqual([...used].filter(k => !base.has(k)), []);
 });
+
+test('tab file manager dan tombol home memakai key terjemahan', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+  const labels = [
+    ['filePublic', 'files.publikasikan'],
+    ['fileSort', 'files.urutkan'],
+    ['fileAdd', 'files.tambah'],
+    ['fileRefresh', 'files.segarkan'],
+    ['fileSelect', 'files.pilih'],
+    ['sbCopy', 'files.salin'],
+    ['sbCut', 'files.pindahkan'],
+    ['sbZip', 'files.zip'],
+    ['sbDel', 'files.hapus'],
+    ['sbMore', 'common.more']
+  ];
+  for (const [id, key] of labels) {
+    const match = html.match(new RegExp(`<button\\b(?=[^>]*\\bid="${id}")[^>]*>[\\s\\S]*?<\\/button>`));
+    assert.ok(match, 'missing button: ' + id);
+    assert.ok(match[0].includes(`data-i18n="${key}"`), id + ' needs ' + key);
+  }
+  assert.match(html, /id="osHomeButton"[^>]*data-i18n-aria="ui\.home"/);
+});

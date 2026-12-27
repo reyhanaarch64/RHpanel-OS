@@ -115,7 +115,7 @@ function renderAppManager() {
     const main = h('div', 'os-card-main');
     const status = app.backend ? tr('os.backend_status', { status: backendStatusLabel(app.backend.status) }) : tr('os.version_n', { v: app.version });
     main.append(h('div', 'os-card-name', app.name), h('div', 'os-card-detail', app.description || status));
-    if (app.backend) main.append(h('div', 'os-card-detail', status + ' · ' + (app.backend.autostart ? 'auto-start' : 'manual')));
+    if (app.backend) main.append(h('div', 'os-card-detail', status + ' · ' + tr(app.backend.autostart ? 'os.auto_start' : 'os.manual')));
     const actions = h('div', 'os-card-actions');
     if (!app.invalid) actions.append(appActionButton('open_in_new', tr('common.buka'), () => openOSApp(app)));
     if (app.backend) {

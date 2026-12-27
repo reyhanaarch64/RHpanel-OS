@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+- Perbaiki label tab File manager dan status aplikasi agar mengikuti bahasa yang dipilih.
+- Terjemahkan fallback error HTTP.
+
 ## 0.3.0
 - Tambah 10 wallpaper sistem generatif, terpisah dari koleksi wallpaper pengguna.
 - Tambah bahasa Sunda (`su_ID`) untuk antarmuka sistem dan aplikasi bawaan.

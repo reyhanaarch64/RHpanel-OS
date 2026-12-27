@@ -176,7 +176,7 @@ async function doLogin(credentialOverride) {
     let result = {};
     try { result = await response.json(); } catch (error) { /* tampilkan status HTTP */ }
     if (!response.ok) {
-      const error = new Error(result.error || 'HTTP ' + response.status);
+      const error = new Error(result.error || tr('common.http_error', { status: response.status }));
       error.status = response.status;
       error.code = result.code;
       error.params = result.params;

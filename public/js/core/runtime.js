@@ -142,7 +142,7 @@ async function api(method, url, body, o) {
     throw er;
   }
   if (!r.ok) {
-    const er = new Error((data && data.error) || 'Error ' + r.status);
+    const er = new Error((data && data.error) || tr('common.http_error', { status: r.status }));
     er.status = r.status;
     if (data && data.code) { er.code = data.code; er.params = data.params; er.message = I18N.errText(er); }
     throw er;
