@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+- Tambah info privilege host dan Opsi Pengembang dengan aktivasi tujuh ketukan pada Hostname.
+- Tambah pengelolaan firewall nftables inbound/outbound berbasis IP/CIDR, dengan preview, audit, backup, konfirmasi, serta rollback otomatis.
+- Tambah validasi dan test adapter firewall tanpa mengubah ruleset host saat test.
+
 ## 0.2.1
 - Perbaiki pengaturan autentikasi pola: dialog konfirmasi sekarang mengirim urutan titik, bukan nilai boolean.
 - Halaman login memakai wallpaper beranda yang diblur.
