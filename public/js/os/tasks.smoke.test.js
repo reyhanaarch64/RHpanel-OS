@@ -50,14 +50,25 @@ test('settings: semua halaman render tanpa error, setSetting menerapkan perubaha
 
 test('runtime tasks page renders masked environment values and scheduled tasks', async () => {
  const rendered=[];
- const originalH=ctx.h, originalApi=ctx.api;
- ctx.h=(tag,cls,text)=>{if(typeof text==='string')rendered.push(text);return mk()};
+ const rows=[],inputs=[],tags=[];
+ const originalH=ctx.h, originalApi=ctx.api, originalRow=ctx.stRow;
+ const originalCreateElement=ctx.document.createElement;
+ ctx.h=(tag,cls,text)=>{tags.push(tag);if(typeof text==='string')rendered.push(text);return mk()};
+ ctx.stRow=row=>{rows.push(row);return mk()};
+ ctx.document.createElement=tag=>{
+  const element=originalCreateElement(tag);
+  if(tag==='input')inputs.push(element);
+  return element;
+ };
  ctx.api=async(m,u)=>{
   assert.equal(m,'GET');
   assert.equal(u,'/developer/runtime');
   return {
    available:true,
-   environment:{items:[{name:'API_TOKEN',value:'[REDACTED]'}],truncated:false},
+   environment:{items:[
+    {name:'API_TOKEN',value:'[REDACTED]'},
+    {name:'SAFE_SETTING',value:'visible-value'}
+   ],truncated:false},
    path:{items:[{path:'/usr/bin',directory:true}]},
    runtimes:[{name:'node',available:true,version:'v22.1.0'}],
    libraries:{available:true,items:[{name:'libc.so.6',abi:'libc6',path:'/lib/libc.so.6'}]},
@@ -69,13 +80,25 @@ test('runtime tasks page renders masked environment values and scheduled tasks',
  };
  try {
   await vm.runInContext(`SETTINGS_PAGES['runtime-tasks'].render(document.createElement('div'))`,ctx);
-  assert.ok(rendered.includes('API_TOKEN=[REDACTED]'));
+  assert.ok(rows.some(row=>row.label==='API_TOKEN'&&row.sub==='[REDACTED]'));
+  assert.ok(rows.some(row=>row.label==='SAFE_SETTING'&&row.sub==='visible-value'));
+  assert.ok(rows.some(row=>row.label==='/usr/bin'&&row.value==='settings.runtime_available'));
+  assert.ok(rows.some(row=>row.label==='libc.so.6'&&row.value==='libc6'&&row.sub==='/lib/libc.so.6'));
+  assert.equal(inputs.length,3);
+  assert.ok(inputs.every(input=>input.type==='search'));
+  assert.equal(tags.includes('pre'),false);
   assert.ok(rendered.includes('settings.runtime_cron'));
-  assert.ok(rendered.includes('settings.runtime_tool_node'));
+  assert.ok(rows.some(row=>row.label==='settings.runtime_tool_node'));
   assert.ok(rendered.includes('settings.runtime_systemd_timers'));
+  rows.length=0;
+  inputs[0].value='SAFE_SETTING';
+  inputs[0].oninput();
+  assert.deepEqual(rows.map(row=>row.label),['SAFE_SETTING']);
  } finally {
   ctx.h=originalH;
   ctx.api=originalApi;
+  ctx.stRow=originalRow;
+  ctx.document.createElement=originalCreateElement;
  }
 });
 

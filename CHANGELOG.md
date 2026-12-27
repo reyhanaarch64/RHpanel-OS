@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.8.1
+- Tampilkan environment, direktori PATH, dan shared libraries sebagai daftar terstruktur yang bisa dicari.
+
 ## 0.8.0
 - Tambah Runtime & Scheduled Tasks untuk memeriksa environment yang telah disamarkan, PATH, runtime/compiler, shared libraries, serta cron dan systemd timers.
 - Tambah pengelolaan crontab pengguna RHpanel dengan validasi ekspresi/perintah, preview, konfirmasi pemilik, pemeriksaan perubahan stale, dan audit tanpa menyimpan isi command.

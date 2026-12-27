@@ -1410,33 +1410,58 @@ SETTINGS_PAGES['runtime-tasks'] = {
       return;
     }
 
-    function output(text) {
-      const element = h('pre', 'st-note', text || '');
-      element.style.maxHeight = '35dvh';
-      element.style.overflow = 'auto';
-      element.style.whiteSpace = 'pre-wrap';
-      element.style.wordBreak = 'break-word';
-      element.style.fontFamily = 'var(--mono)';
-      return element;
+    function appendInventory(group, items, emptyKey, searchText, renderItem) {
+      if (!items.length) {
+        group.card.append(stNote(tr(emptyKey)));
+        return;
+      }
+      const search = document.createElement('input');
+      search.type = 'search';
+      search.className = 'st-filter';
+      search.placeholder = tr('settings.runtime_search');
+      search.setAttribute('aria-label', search.placeholder);
+      const list = h('div');
+      function renderMatches() {
+        const query = search.value.trim().toLocaleLowerCase();
+        const matches = items.filter(item => searchText(item).toLocaleLowerCase().includes(query));
+        list.textContent = '';
+        if (!matches.length) {
+          list.append(stNote(tr('settings.runtime_search_empty')));
+          return;
+        }
+        const visible = matches.slice(0, 100);
+        visible.forEach(item => list.append(renderItem(item)));
+        if (matches.length > visible.length) {
+          list.append(stNote(tr('settings.runtime_limited', { count: visible.length })));
+        }
+      }
+      search.oninput = renderMatches;
+      group.card.append(search, list);
+      renderMatches();
     }
 
     const environment = stGroup(tr('settings.runtime_environment'));
     environment.card.append(stNote(tr('settings.runtime_environment_note')));
     const envItems = data.environment && Array.isArray(data.environment.items) ? data.environment.items : [];
-    if (envItems.length) {
-      environment.card.append(output(envItems.map(item => item.name + '=' + item.value).join('\n')));
-    } else environment.card.append(stNote(tr('settings.runtime_environment_empty')));
+    appendInventory(
+      environment, envItems, 'settings.runtime_environment_empty',
+      item => item.name + ' ' + item.value,
+      item => stRow({ label: item.name, sub: item.value })
+    );
     if (data.environment && data.environment.truncated) {
       environment.card.append(stNote(tr('settings.runtime_limited', { count: envItems.length })));
     }
 
     const searchPath = stGroup(tr('settings.runtime_path'));
     const pathItems = data.path && Array.isArray(data.path.items) ? data.path.items : [];
-    if (pathItems.length) {
-      searchPath.card.append(output(pathItems.map(item =>
-        item.path + (item.directory ? '' : ' · ' + tr('settings.runtime_path_missing'))
-      ).join('\n')));
-    } else searchPath.card.append(stNote(tr('settings.runtime_path_empty')));
+    appendInventory(
+      searchPath, pathItems, 'settings.runtime_path_empty',
+      item => item.path,
+      item => stRow({
+        label: item.path,
+        value: tr(item.directory ? 'settings.runtime_available' : 'settings.runtime_missing')
+      })
+    );
     if (data.path && data.path.total > pathItems.length) {
       searchPath.card.append(stNote(tr('settings.runtime_limited', { count: pathItems.length })));
     }
@@ -1455,14 +1480,15 @@ SETTINGS_PAGES['runtime-tasks'] = {
       libraries.card.append(stNote(tr('settings.runtime_libraries_unavailable', {
         reason: tr('settings.runtime_reason_' + ((data.libraries && data.libraries.reason) || 'source_unavailable'))
       })));
-    } else if (!data.libraries.items.length) {
-      libraries.card.append(stNote(tr('settings.runtime_libraries_empty')));
     } else {
-      libraries.card.append(output(data.libraries.items.slice(0, 100).map(item =>
-        `${item.name} (${item.abi}) -> ${item.path}`
-      ).join('\n')));
-      if (data.libraries.items.length > 100 || data.libraries.truncated) {
-        libraries.card.append(stNote(tr('settings.runtime_limited', { count: 100 })));
+      const libraryItems = Array.isArray(data.libraries.items) ? data.libraries.items : [];
+      appendInventory(
+        libraries, libraryItems, 'settings.runtime_libraries_empty',
+        item => item.name + ' ' + item.abi + ' ' + item.path,
+        item => stRow({ label: item.name, value: item.abi, sub: item.path })
+      );
+      if (data.libraries.truncated) {
+        libraries.card.append(stNote(tr('settings.runtime_limited', { count: libraryItems.length })));
       }
     }
 
