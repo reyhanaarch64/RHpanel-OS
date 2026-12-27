@@ -1,6 +1,6 @@
 # RHpanel OS
 
-Panel administrasi VPS pribadi berbasis Node.js/Express dengan antarmuka ala OS mobile: file manager, terminal interaktif, process manager, package manager, aplikasi pihak ketiga (`.rpk`), homescreen yang bisa diatur, dan app Pengaturan. Versi **0.2.1**.
+Panel administrasi VPS pribadi berbasis Node.js/Express dengan antarmuka ala OS mobile: file manager, terminal interaktif, process manager, package manager, aplikasi pihak ketiga (`.rpk`), homescreen yang bisa diatur, dan app Pengaturan. Versi **0.3.0**.
 
 Dibuat untuk dipakai sendiri. Panel ini memberi akses shell ke server, jadi perlakukan token seperti password root.
 
@@ -12,6 +12,7 @@ Dibuat untuk dipakai sendiri. Panel ini memberi akses shell ke server, jadi perl
 - **Homescreen**: halaman, dock, folder, app drawer. Tahan ikon lalu geser untuk memindahkan, taruh di atas ikon lain untuk membuat folder, tarik ke tepi untuk pindah halaman.
 - **Recent ala Android**: aplikasi `.rpk` tetap hidup di background (tanpa restart saat dibuka lagi) sampai kartunya di-swipe atau melewati batas jumlah instance.
 - **Pengaturan**: tema, warna aksen, wallpaper (upload atau dari disk server), bahasa, kolom/dock, keamanan (token, pola 3×3, PIN 6–12 digit, kunci otomatis, IP terblokir, log), info sistem, ekspor/impor pengaturan.
+- **Opsi Pengembang**: info privilege host dan pengelolaan rules firewall inbound/outbound nftables dengan preview, audit, backup, konfirmasi, dan rollback otomatis.
 - **Offline penuh**: semua library frontend (xterm, CodeMirror, marked, dayjs, font) disalin ke `public/vendor`, tidak ada request ke CDN.
 - **Bahasa**: Indonesia dan English untuk antarmuka sistem dan app bawaan. Bahasa lain bisa ditambah tanpa mengubah kode.
 
@@ -69,6 +70,20 @@ Lokasi dicari berurutan: `--config=<path>`, `$RHPANEL_CONF`, `./panel.conf`, `~/
 ### Di belakang reverse proxy
 
 Set `trust_proxy = 1` untuk satu lapis proxy (mis. nginx) supaya pemblokiran IP memakai IP klien, bukan IP proxy. Proxy harus meneruskan header `Upgrade`/`Connection` untuk WebSocket terminal dan `X-Forwarded-For`.
+
+## Opsi Pengembang dan Network & Firewall
+
+Di **Pengaturan > Sistem**, ketuk nilai Hostname tujuh kali dalam tiga detik untuk membuka Opsi Pengembang. Status privilege selalu diperiksa backend. Aktivasi membutuhkan proses RHpanel berjalan sebagai root dengan capability jaringan yang diperlukan; root di container atau network namespace terpisah dianggap terbatas. Opsi ini hanya membuka menu, bukan menggantikan autentikasi atau pemeriksaan capability setiap request.
+
+Fase awal hanya mendukung **nftables** di Linux. RHpanel tidak memasang package firewall, tidak fallback ke iptables, dan tidak mengelola firewall provider/cloud. Jika binary, kernel, privilege, atau rollback worker tidak mendukung operasi, fitur ditandai tidak tersedia dan perubahan ditolak.
+
+Rules dikelola hanya pada table `inet rhpanel` yang ditandai RHpanel. Table bernama sama yang tidak cocok dengan state RHpanel dianggap konflik; ruleset lain tidak dihapus atau di-flush. RHpanel memakai base chain inbound dan outbound dengan policy `accept`, sehingga tidak menyediakan tombol “block all” atau mengubah policy global. Aksi **Allow** membuat verdict `accept`, yang tidak membatalkan verdict drop dari chain firewall lain. Hasil akhirnya tetap bergantung pada seluruh ruleset host.
+
+Setiap perubahan rule divalidasi dan diperiksa memakai `nft --check`, disimpan dengan snapshot privat, lalu diterapkan sebagai transaction. Rollback worker terpisah menunggu konfirmasi backend selama 60 detik; countdown UI berasal dari deadline backend. Transaction pending dipulihkan saat panel start ulang. Jika helper rollback tidak bisa dijalankan, operasi tidak diterapkan. Jika rollback gagal diverifikasi, RHpanel menandai kegagalan dan pemulihan harus dilakukan melalui console provider/serial console. Pastikan jalur pemulihan tersebut tersedia sebelum mengubah firewall.
+
+Rule dapat memakai IP/CIDR IPv4 atau IPv6, protocol TCP/UDP/ICMP, dan destination port/range. Pemblokiran domain, forwarded traffic, deteksi firewall cloud, serta konfigurasi default policy tidak termasuk fase ini. Peringatan SSH/port panel hanya advisory; NAT, proxy, VPN, dan routing provider dapat membuat jalur akses berbeda dari yang terdeteksi.
+
+Test firewall memakai adapter dan process runner palsu; `npm test` tidak mengubah firewall host. Test integrasi nftables hanya boleh dilakukan pada VM/container disposable khusus yang mendukung `NET_ADMIN`, tidak pada VPS atau host developer yang dipakai bersama.
 
 ## Antarmuka
 

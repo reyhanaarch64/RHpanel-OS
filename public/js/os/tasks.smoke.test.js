@@ -37,7 +37,7 @@ test('settings: semua halaman render tanpa error, setSetting menerapkan perubaha
   if(u==='/layout')return{layout:null};
   return{};};
  run(`S.sys={version:'0.2.0'};installEv=null;`);
- for (const page of ['root','appearance','wallpaper','language','home','apps','tools','security','system','backup','about']) {
+ for (const page of ['root','appearance','wallpaper','language','home','apps','tools','security','system','developer','firewall','backup','about']) {
    run(`settingsStack.length=0; pushSettings('${page}')`);
    await new Promise(r=>setTimeout(r,30));
  }
@@ -46,6 +46,102 @@ test('settings: semua halaman render tanpa error, setSetting menerapkan perubaha
  assert.equal(run(`cfg().fontScale`),1.2);
  run(`renderPublicApp([{name:'a.txt',type:'file',active:true,exists:true,size:3,hits:1,path:'/a.txt',url:'u'}])`);
  assert.ok(calls.some(c=>c==='GET /security'));
+});
+
+test('developer options requires seven hostname taps before contacting backend', async () => {
+ const calls=[];
+ ctx.api=async(m,u,b)=>{calls.push([m,u,b]);return m==='PUT'?null:{privilege:{status:'root'}}};
+ const run=s=>vm.runInContext(s,ctx);
+ run(`resetDeveloperTaps(); for(let i=0;i<6;i++) tapDeveloperHostname();`);
+ await new Promise(r=>setTimeout(r,5));
+ assert.equal(calls.length,0);
+ run(`tapDeveloperHostname();`);
+ await new Promise(r=>setTimeout(r,10));
+ assert.deepEqual(calls.map(call=>call.slice(0,2)),[
+   ['GET','/developer/status'],['PUT','/developer/status']
+ ]);
+ run(`resetDeveloperTaps();`);
+});
+
+test('system settings falls back to the existing hostname when system-info endpoint is unavailable', async () => {
+ const rows=[];
+ const originalRow=ctx.stRow, originalApi=ctx.api;
+ ctx.stRow=o=>{rows.push(o);return mk()};
+ ctx.api=async(m,u)=>{
+  if(u==='/system')return{version:'0.3.0',hostname:'panel-host',user:{name:'u',uid:1},mode:'user',isFull:false,scope:'/home/u',node:'v20',platform:'linux',arch:'x64',uptime:60,confPath:null,dataDir:'/data',dataBytes:0,warnings:[],editable:[],conf:{}};
+  throw new Error('endpoint not available');
+ };
+ try {
+  vm.runInContext(`settingsStack.length=0; settingsStack.push({id:'system'}); renderSettings();`,ctx);
+  await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(rows.find(row=>row.label==='files.hostname').value,'panel-host');
+ } finally {
+  ctx.stRow=originalRow;
+  ctx.api=originalApi;
+ }
+});
+
+test('firewall direction tabs reload rules without rerendering status or audit', async () => {
+ const calls=[];
+ let changeDirection;
+ const originalSeg=ctx.stSeg, originalApi=ctx.api;
+ ctx.stSeg=(options,value,onChange)=>{changeDirection=onChange;return mk()};
+ ctx.api=async(m,u)=>{
+  calls.push(u);
+  if(u==='/developer/firewall/status')return{available:true,enabled:false,version:'nftables'};
+  if(u.startsWith('/developer/firewall/rules?'))return{rules:[]};
+  if(u==='/developer/firewall/audit')return{items:[]};
+  throw new Error('unexpected API: '+u);
+ };
+ try {
+  vm.runInContext(`settingsStack.length=0; settingsStack.push({id:'firewall',params:{direction:'inbound'}});`,ctx);
+  await vm.runInContext(`SETTINGS_PAGES.firewall.render(document.createElement('div'),{direction:'inbound'})`,ctx);
+  changeDirection('outbound');
+  await new Promise(resolve=>setTimeout(resolve,10));
+  assert.ok(calls.includes('/developer/firewall/rules?direction=outbound'));
+  assert.equal(calls.filter(url=>url==='/developer/firewall/status').length,1);
+  assert.equal(calls.filter(url=>url==='/developer/firewall/audit').length,1);
+ } finally {
+  ctx.stSeg=originalSeg;
+  ctx.api=originalApi;
+ }
+});
+
+test('firewall page links to the dedicated guide without expanding the rules screen', async () => {
+ const rendered=[];
+ const originalH=ctx.h, originalApi=ctx.api;
+ ctx.h=(tag,cls,text)=>{if(typeof text==='string')rendered.push(text);return mk()};
+ ctx.api=async(m,u)=>{
+  if(u==='/developer/firewall/status')return{available:true,enabled:false,version:'nftables'};
+  if(u.startsWith('/developer/firewall/rules?'))return{rules:[]};
+  if(u==='/developer/firewall/audit')return{items:[]};
+  throw new Error('unexpected API: '+u);
+ };
+ try {
+  vm.runInContext(`settingsStack.length=0; settingsStack.push({id:'firewall',params:{direction:'inbound'}});`,ctx);
+  await vm.runInContext(`SETTINGS_PAGES.firewall.render(document.createElement('div'),{direction:'inbound'})`,ctx);
+  assert.ok(rendered.includes('settings.firewall_guide_button'));
+  assert.ok(!rendered.includes('settings.firewall_guide_tcp_detail'));
+ } finally {
+  ctx.h=originalH;
+  ctx.api=originalApi;
+ }
+});
+
+test('dedicated firewall guide explains TCP, UDP, ICMP, ICMPv6, and examples', () => {
+ const rendered=[];
+ const originalH=ctx.h;
+ ctx.h=(tag,cls,text)=>{if(typeof text==='string')rendered.push(text);return mk()};
+ try {
+  vm.runInContext(`SETTINGS_PAGES['firewall-guide'].render(document.createElement('div'))`,ctx);
+  for(const key of [
+   'settings.firewall_guide_tcp_detail','settings.firewall_guide_udp_detail',
+   'settings.firewall_guide_icmp_detail','settings.firewall_guide_icmpv6_detail',
+   'settings.firewall_guide_example_tcp_detail'
+  ])assert.ok(rendered.includes(key),key+' should be visible');
+ } finally {
+  ctx.h=originalH;
+ }
 });
 
 test('launcher: render, hide/show, drop folder, dock penuh', async () => {

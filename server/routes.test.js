@@ -14,6 +14,7 @@ const registerPrefs = require('./routes/prefs');
 const registerWallpapers = require('./routes/wallpapers');
 const registerSecurity = require('./routes/security');
 const registerLang = require('./routes/lang');
+const registerDeveloper = require('./routes/developer');
 const { fakeApp, tmp } = require('./testkit');
 
 const png = () => {
@@ -38,6 +39,39 @@ test('settings dan layout: default, normalisasi, persist', async () => {
   assert.equal(layout.pages[0].items.length, 1);
   assert.deepEqual(layout.hidden, ['x']);
   assert.equal(fs.statSync(path.join(dataDir, 'settings.json')).mode & 0o077, 0, 'file privat');
+});
+
+test('developer routes expose host info and forward firewall transactions through the service', async () => {
+  const service = {
+    developerStatus: async () => ({ enabled: false }),
+    setDeveloperEnabled: async enabled => ({ enabled }),
+    firewallStatus: async () => ({ provider: 'nftables' }),
+    listRules: async direction => [{ direction }],
+    preview: async (action, body) => ({ action, id: body.id }),
+    createTransaction: async (action, body) => ({ action, id: body.id, previewId: body.previewId }),
+    transactionStatus: async id => ({ id }),
+    confirmTransaction: async id => ({ id, status: 'confirmed' }),
+    rollbackTransaction: async id => ({ id, status: 'rolled_back' }),
+    getFirewallAudit: async () => [{ result: 'success' }]
+  };
+  const app = fakeApp();
+  registerDeveloper(app, {
+    wrap, service,
+    getSystemInfo: () => ({ hostname: 'test-host', privilege: { status: 'non_root' } })
+  });
+  assert.equal((await app.call('GET', '/api/system/info')).body.hostname, 'test-host');
+  assert.equal((await app.call('PUT', '/api/developer/status', { body: { enabled: true } })).body.enabled, true);
+  assert.equal((await app.call('GET', '/api/developer/firewall/rules?direction=outbound')).body.rules[0].direction, 'outbound');
+  assert.equal((await app.call('POST', '/api/developer/firewall/rules/preview', { body: { action: 'delete', id: 'x' } })).body.action, 'delete');
+  assert.equal((await app.call('POST', '/api/developer/firewall/transactions', { body: { action: 'add', id: 'x' } })).status, 202);
+  assert.equal((await app.call('GET', '/api/developer/firewall/transactions/x')).body.id, 'x');
+  assert.equal((await app.call('POST', '/api/developer/firewall/transactions/x/confirm')).body.status, 'confirmed');
+  assert.equal((await app.call('POST', '/api/developer/firewall/transactions/x/rollback')).body.status, 'rolled_back');
+  const deleted = await app.call('DELETE', '/api/developer/firewall/rules/x', { body: { previewId: 'preview-token' } });
+  assert.equal(deleted.status, 202);
+  assert.equal(deleted.body.id, 'x');
+  assert.equal(deleted.body.previewId, 'preview-token');
+  assert.equal((await app.call('GET', '/api/developer/firewall/audit')).body.items[0].result, 'success');
 });
 
 test('wallpaper: upload, list, ambil, tolak bukan gambar/svg, hapus', async () => {
