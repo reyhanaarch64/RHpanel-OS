@@ -140,6 +140,7 @@ test('filesystem access page renders mounts, accounts, quota, and gated permissi
   assert.ok(rows.some(row=>row.label==='paneluser'));
   assert.ok(rows.some(row=>row.label==='settings.filesystem_permission_inspect'));
   assert.ok(rows.some(row=>row.label==='settings.filesystem_action_unmount'&&typeof row.fn==='function'));
+  assert.ok(rows.some(row=>row.label==='settings.filesystem_refresh'));
  } finally {
   ctx.h=originalH;
   ctx.api=originalApi;
@@ -177,6 +178,7 @@ test('developer options page renders its menus when enabled', async () => {
   assert.ok(rows.some(row=>row.label==='settings.firewall'));
   assert.ok(rows.some(row=>row.label==='settings.system_services'));
   assert.ok(rows.some(row=>row.label==='settings.filesystem_access'));
+  assert.ok(!rows.some(row=>row.label==='settings.filesystem_refresh'));
  } finally {
   ctx.api=originalApi;
   ctx.stRow=originalRow;

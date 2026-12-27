@@ -720,10 +720,6 @@ SETTINGS_PAGES.developer = {
       body.append(stNote(tr('settings.dev_unavailable')));
       return;
     }
-    body.append(stRow({
-      icon: 'refresh', label: tr('settings.filesystem_refresh'),
-      fn: () => renderSettings()
-    }));
     const firewall = status.features.firewall;
     const group = stGroup(tr('settings.network_security'));
     group.card.append(stRow({
@@ -1420,6 +1416,10 @@ SETTINGS_PAGES['filesystem-access'] = {
       body.append(stNote(tr('settings.filesystem_load_failed')));
       return;
     }
+    body.append(stRow({
+      icon: 'refresh', label: tr('settings.filesystem_refresh'),
+      fn: () => renderSettings()
+    }));
 
     async function runMountAction(item) {
       const action = item.mounted ? 'unmount' : 'mount';

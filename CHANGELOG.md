@@ -2,6 +2,7 @@
 
 ## 0.9.1
 - Perbaiki layar Opsi Pengembang yang kosong karena halaman membaca timestamp dari variabel yang tidak tersedia.
+- Pindahkan tombol refresh informasi filesystem dari halaman Opsi Pengembang ke halaman Filesystem.
 
 ## 0.9.0
 - Tambah Filesystem, Users & Permissions untuk mount, kapasitas/inode, inventory user/group, kuota akun RHpanel, serta inspector permission dan ACL.
