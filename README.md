@@ -1,6 +1,6 @@
 # RHpanel OS
 
-Panel administrasi VPS pribadi berbasis Node.js/Express dengan antarmuka ala OS mobile: file manager, terminal interaktif, process manager, package manager, aplikasi pihak ketiga (`.rpk`), homescreen yang bisa diatur, dan app Pengaturan. Versi **0.4.0**.
+Panel administrasi VPS pribadi berbasis Node.js/Express dengan antarmuka ala OS mobile: file manager, terminal interaktif, process manager, package manager, aplikasi pihak ketiga (`.rpk`), homescreen yang bisa diatur, dan app Pengaturan. Versi **0.5.0**.
 
 Dibuat untuk dipakai sendiri. Panel ini memberi akses shell ke server, jadi perlakukan token seperti password root.
 
@@ -12,7 +12,7 @@ Dibuat untuk dipakai sendiri. Panel ini memberi akses shell ke server, jadi perl
 - **Homescreen**: halaman, dock, folder, app drawer. Tahan ikon lalu geser untuk memindahkan, taruh di atas ikon lain untuk membuat folder, tarik ke tepi untuk pindah halaman.
 - **Recent ala Android**: aplikasi `.rpk` tetap hidup di background (tanpa restart saat dibuka lagi) sampai kartunya di-swipe atau melewati batas jumlah instance.
 - **Pengaturan**: tema, warna aksen, wallpaper (upload atau dari disk server), bahasa, kolom/dock, keamanan (token, pola 3×3, PIN 6–12 digit, kunci otomatis, IP terblokir, log), info sistem, ekspor/impor pengaturan.
-- **Opsi Pengembang**: info privilege host, pengelolaan service systemd, dan rules firewall inbound/outbound nftables dengan preview serta rollback aman.
+- **Opsi Pengembang**: info privilege host, pengelolaan service systemd, diagnostik sistem read-only, dan rules firewall inbound/outbound nftables dengan preview serta rollback aman.
 - **Offline penuh**: semua library frontend (xterm, CodeMirror, marked, dayjs, font) disalin ke `public/vendor`, tidak ada request ke CDN.
 - **Bahasa**: Indonesia dan English untuk antarmuka sistem dan app bawaan. Bahasa lain bisa ditambah tanpa mengubah kode.
 
@@ -78,6 +78,8 @@ Di **Pengaturan > Sistem**, ketuk nilai Hostname tujuh kali dalam tiga detik unt
 **System Services** membutuhkan Linux dengan systemd dan `systemctl`. Halaman ini menampilkan status service, status saat boot, detail dependency, dan journal logs; aksi start/stop/restart serta enable/disable dijalankan langsung lewat `systemctl` dan membutuhkan root. Service penting dan unit yang sedang menjalankan RHpanel memerlukan konfirmasi dengan mengetik nama unit secara persis sebelum dihentikan, di-restart, atau dinonaktifkan.
 
 Unit custom saat ini dibuat dari template tervalidasi untuk aplikasi Node.js. RHpanel memeriksa path, entrypoint, serta akun non-root, menampilkan isi unit untuk ditinjau, lalu menulis unit baru `rhpanel-custom-*.service` dan menjalankan `systemctl daemon-reload`. Unit tidak otomatis diaktifkan atau dijalankan, dan file unit vendor tidak diubah.
+
+**System Diagnostics & Monitoring** adalah halaman read-only untuk CPU, memory/swap, load average, disk/inode dan I/O, statistik interface, listening TCP ports dan port UDP terikat, failed services, serta log kernel/boot/event. Data diambil dari sumber OS (`/proc`, `statfs`, `systemctl`, dan `journalctl`) dan tiap bagian menampilkan unavailable jika sumber atau izinnya tidak tersedia. Filesystem virtual dan jaringan dikecualikan dari statistik disk agar sampling tidak tersangkut pada mount eksternal. Snapshot diperbarui tiap 15 detik; ini polling, bukan streaming real-time. CPU dan rate I/O/network baru tersedia setelah dua sampel. Log dibatasi maksimal 100 baris di UI (200 di API), rentang satu jam untuk event dan tujuh hari untuk kernel/boot, dengan redaksi dasar untuk credential yang umum. Ringkasan kesehatan memakai ambang sederhana, bukan diagnosis.
 
 Fase awal hanya mendukung **nftables** di Linux. RHpanel tidak memasang package firewall, tidak fallback ke iptables, dan tidak mengelola firewall provider/cloud. Jika binary, kernel, privilege, atau rollback worker tidak mendukung operasi, fitur ditandai tidak tersedia dan perubahan ditolak.
 

@@ -37,7 +37,7 @@ test('settings: semua halaman render tanpa error, setSetting menerapkan perubaha
   if(u==='/layout')return{layout:null};
   return{};};
  run(`S.sys={version:'0.2.0'};installEv=null;`);
- for (const page of ['root','appearance','wallpaper','language','home','apps','tools','security','system','developer','system-services','system-service','firewall','backup','about']) {
+ for (const page of ['root','appearance','wallpaper','language','home','apps','tools','security','system','developer','system-services','system-service','system-diagnostics','firewall','backup','about']) {
    run(`settingsStack.length=0; pushSettings('${page}')`);
    await new Promise(r=>setTimeout(r,30));
  }
@@ -184,6 +184,56 @@ test('system services page reports unsupported systemd with a localized reason k
   ctx.h=originalH;
   ctx.api=originalApi;
   ctx.tr=originalTr;
+ }
+});
+
+test('system diagnostics renders bounded polling snapshots and does not claim real-time events', async () => {
+ const rendered=[];
+ const calls=[];
+ const translations=[];
+ let segments;
+ const originalH=ctx.h, originalApi=ctx.api, originalTr=ctx.tr, originalSeg=ctx.stSeg;
+ const originalView=ctx.S.view;
+ ctx.h=(tag,cls,text)=>{if(typeof text==='string')rendered.push(text);return mk()};
+ ctx.tr=(key,params)=>{translations.push([key,params]);if(params)rendered.push(key+' '+JSON.stringify(params));return key};
+ ctx.stSeg=(options,value,onChange)=>{segments={options,value,onChange};return mk()};
+ ctx.api=async(m,u)=>{
+  calls.push(u);
+  if(u==='/developer/diagnostics/status')return{available:true,refreshIntervalSeconds:15};
+  if(u==='/developer/diagnostics')return{
+   available:true,sampledAt:'2026-12-27T00:00:00.000Z',mode:'snapshot',
+   sections:{
+    cpu:{available:true,usagePercent:10,cores:2,source:'/proc/stat'},
+    memory:{available:true,totalBytes:1024,availableBytes:512,usedBytes:512,usedPercent:50,source:'/proc/meminfo'},
+    swap:{available:true,totalBytes:0,freeBytes:0,usedBytes:0,usedPercent:0,source:'/proc/meminfo'},
+    loadAverage:{available:true,one:0.1,five:0.2,fifteen:0.3,source:'os.loadavg()'},
+    storage:{available:true,items:[{mountPoint:'/',usedPercent:50,usedBytes:512,totalBytes:1024,inodeUsedPercent:50}]},
+    diskIo:{available:true,items:[]},network:{available:true,items:[]},
+    listeningPorts:{available:true,items:[]}
+   },
+   failedServices:{available:true,items:[]},health:{state:'healthy',issues:[]}
+  };
+  if(u==='/developer/diagnostics/logs?source=events&lines=100')return{
+   available:true,source:'events',sampledAt:'2026-12-27T00:00:00.000Z',range:'1h',mode:'snapshot',
+   items:[{timestamp:'2026-12-27T00:00:00.000Z',unit:'demo.service',message:'event'}]
+  };
+  throw new Error('unexpected API: '+u);
+ };
+ try {
+  ctx.S.view='settings';
+  vm.runInContext(`settingsStack.length=0; settingsStack.push({id:'system-diagnostics'});`,ctx);
+  await vm.runInContext(`SETTINGS_PAGES['system-diagnostics'].render($('#osSettingsBody'))`,ctx);
+  assert.ok(calls.includes('/developer/diagnostics'));
+  assert.ok(calls.includes('/developer/diagnostics/logs?source=events&lines=100'));
+  assert.ok(segments.options.some(([value])=>value==='events'));
+  assert.ok(translations.some(([key])=>key==='settings.system_diagnostics_mode_snapshot'));
+  assert.ok(rendered.includes('settings.system_diagnostics_snapshot_note {"seconds":15}'));
+ } finally {
+  ctx.h=originalH;
+  ctx.api=originalApi;
+  ctx.tr=originalTr;
+  ctx.stSeg=originalSeg;
+  ctx.S.view=originalView;
  }
 });
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+- Tambah halaman System Diagnostics & Monitoring read-only untuk CPU, memory/swap, load, storage/inode, I/O, network, listening ports, failed services, dan log kernel/boot/event.
+- Tambah snapshot polling 15 detik, rentang log dan jumlah baris terbatas, redaksi credential umum, label sumber/waktu, serta ringkasan kesehatan berbasis ambang sederhana.
+- Tampilkan unavailable per sumber jika data OS, systemd, journal, atau izin tidak tersedia.
+
 ## 0.4.0
 - Tambah System Services untuk melihat status, konfigurasi boot, detail dependency, dan journal logs service systemd.
 - Tambah aksi start/stop/restart/enable/disable dengan validasi unit, pembeda error permission dan service yang tidak ditemukan, serta konfirmasi kritis untuk service penting dan unit RHpanel.

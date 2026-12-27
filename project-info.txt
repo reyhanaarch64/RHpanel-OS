@@ -3,7 +3,7 @@ RHPANEL - PROJECT INFO
 Snapshot date: 2026-12-27
 Repository: reyhanaarch64/RHpanel-OS
 Default branch: main
-Current checkout branch: features/system-services
+Current checkout branch: features/system-diagnostics
 Working tree: contains uncommitted changes; branch commit counts below exclude them.
 
 PROJECT OVERVIEW
@@ -11,7 +11,8 @@ PROJECT OVERVIEW
 RHpanel is a private VPS administration panel built with Node.js and Express.
 Its web UI is styled like a mobile OS and includes a file manager, terminal,
 process and package management, third-party .rpk apps, settings, localization,
-systemd service management, and nftables firewall controls.
+systemd service management, read-only system diagnostics, and nftables firewall
+controls.
 
 Frontend: browser-based HTML, CSS, and JavaScript under public/.
 Backend: Node.js/Express entry point and APIs/services under index.js and server/.
@@ -20,29 +21,31 @@ privilege checks, validated OS commands, firewall transactions, and rollback.
 
 VERSION AND RUNTIME
 -------------------
-Application version: 0.4.0
+Application version: 0.5.0
 Runtime requirement: Node.js >= 20.19.0
 Primary platform: Linux
 Default HTTP bind/port: 127.0.0.1:9900
 Test command: npm test
 Vendor commands: npm run vendor; npm run vendor:check
-Latest recorded test result: 95 tests passed, 0 failed.
+Latest recorded test result: 102 tests passed, 0 failed.
 
 SYSTEM FEATURE REQUIREMENTS
 ---------------------------
 System Services requires Linux, systemd/systemctl, and root for service
-mutations. The firewall feature requires Linux with supported nftables access
-and the required capabilities. These are optional host capabilities; the
-general RHpanel UI does not require systemd or nftables to be available.
+mutations. System Diagnostics reads Linux /proc and statfs data; journal logs
+and failed-service status depend on journalctl/systemctl and host permissions.
+The firewall feature requires Linux with supported nftables access and the
+required capabilities. These are optional host capabilities; the general
+RHpanel UI does not require systemd or nftables to be available.
 
 CODE SIZE
 ---------
-Tracked repository files in Git index: 172
+Tracked repository files in Git index: 176
 LOC scope: current worktree, including untracked source files
-Frontend production source: 39 files, 6,210 code lines
-Backend production source: 39 files, 5,014 code lines
-Frontend + backend production total: 11,224 code lines
-Test source (reported separately): 19 files, 1,612 code lines
+Frontend production source: 39 files, 6,457 code lines
+Backend production source: 40 files, 5,505 code lines
+Frontend + backend production total: 11,962 code lines
+Test source (reported separately): 20 files, 1,828 code lines
 Maintenance scripts (reported separately): 2 files, 164 code lines
 
 Counting method:
@@ -58,26 +61,30 @@ Counting method:
 
 BRANCHES AND COMMITS
 --------------------
-Local branches: 4
-Remote-tracking branches in this checkout: 2
-Branches currently listed by GitHub: 2
+Local branches: 5
+Remote-tracking branches in this checkout: 4
+Branches currently listed by GitHub: 4
 
 Local branch commit counts (git rev-list --count):
   features/developer-options-firewall             6
-  features/system-services                        6  [current]
+  features/system-diagnostics                      7  [current]
+  features/system-services                        7
   features/system-wallpapers-and-sundanese        7
   main                                             5
 
 Remote-tracking branch commit counts:
+  origin/features/developer-options-firewall       6
+  origin/features/system-services                 7
   origin/features/system-wallpapers-and-sundanese  7
-  origin/main                                      4
+  origin/main                                     5
 
-Sum of commit counts over local branches: 24
-Unique commits reachable across all local and remote refs: 9
+Sum of commit counts over local branches: 32
+Unique commits reachable across all local and remote refs: 12
 
 Per-branch counts include shared ancestors, so their sum counts the same
-commit more than once. The local branch names above are not all published on
-GitHub; the GitHub branch list currently contains main and
+commit more than once. The current local branch features/system-diagnostics
+has not been published. GitHub currently lists main,
+features/developer-options-firewall, features/system-services, and
 features/system-wallpapers-and-sundanese.
 
 PUSH HISTORY
@@ -89,7 +96,7 @@ so this is not an all-time total; lifetime push count is unknown.
 
 STORAGE
 -------
-.git directory: approximately 7.7 MiB
+.git directory: approximately 7.9 MiB
 Repository working directory: approximately 135 MiB, including .git and local
 dependencies/runtime files such as node_modules. This size is specific to the
 current checkout and is not the size of a clean clone.
