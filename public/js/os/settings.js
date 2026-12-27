@@ -720,6 +720,13 @@ SETTINGS_PAGES.developer = {
       body.append(stNote(tr('settings.dev_unavailable')));
       return;
     }
+    body.append(stNote(tr('settings.filesystem_sampled_at', {
+      time: new Date(data.sampledAt).toLocaleString(I18N.current().replace('_', '-'))
+    })));
+    body.append(stRow({
+      icon: 'refresh', label: tr('settings.filesystem_refresh'),
+      fn: () => renderSettings()
+    }));
     const firewall = status.features.firewall;
     const group = stGroup(tr('settings.network_security'));
     group.card.append(stRow({
@@ -741,6 +748,9 @@ SETTINGS_PAGES.developer = {
     }), stRow({
       icon: 'schedule', color: '#30b0c7', label: tr('settings.runtime_tasks'),
       sub: tr('settings.runtime_tasks_sub'), chevron: true, fn: goto('runtime-tasks')
+    }), stRow({
+      icon: 'folder_open', color: '#34c759', label: tr('settings.filesystem_access'),
+      sub: tr('settings.filesystem_access_sub'), chevron: true, fn: goto('filesystem-access')
     }));
     body.append(group, services, stNote(tr('settings.firewall_coexistence')));
   }
@@ -1395,6 +1405,328 @@ SETTINGS_PAGES['system-diagnostics'] = {
         });
       }, (status.refreshIntervalSeconds || 15) * 1000);
     }
+  }
+};
+
+SETTINGS_PAGES['filesystem-access'] = {
+  title: () => tr('settings.filesystem_access'),
+  async render(body) {
+    const status = await api('GET', '/developer/filesystem/status').catch(() => null);
+    if (!status || !status.available) {
+      body.append(stNote(tr('settings.filesystem_unavailable', {
+        reason: tr('settings.filesystem_reason_' + ((status && status.reason) || 'source_unavailable'))
+      })));
+      return;
+    }
+    const data = await api('GET', '/developer/filesystem').catch(() => null);
+    if (!data || !data.available) {
+      body.append(stNote(tr('settings.filesystem_load_failed')));
+      return;
+    }
+
+    async function runMountAction(item) {
+      const action = item.mounted ? 'unmount' : 'mount';
+      const preview = await run(() => api('POST', '/developer/filesystem/mount/preview', {
+        action, target: item.target
+      }));
+      if (!preview) return;
+      if (!await confirmD(
+        tr('settings.filesystem_mount_preview'),
+        tr('settings.filesystem_mount_change', {
+          action: tr('settings.filesystem_action_' + action),
+          target: preview.target, source: preview.source, filesystem: preview.filesystem
+        }) + '\n\n' + tr('settings.filesystem_mount_warning'),
+        tr('settings.filesystem_action_' + action), true
+      )) return;
+      const confirmation = await promptD(
+        tr('settings.filesystem_mount_confirm'),
+        tr('settings.filesystem_mount_confirm_hint', { target: preview.target }),
+        '', tr('common.lanjut')
+      );
+      if (confirmation !== preview.target) {
+        if (confirmation != null) toast(tr('settings.filesystem_confirmation_mismatch'));
+        return;
+      }
+      const result = await run(() => api('POST', '/developer/filesystem/mount/apply', {
+        previewId: preview.previewId, confirmation
+      }));
+      if (result) {
+        toast(tr('settings.filesystem_mount_applied'));
+        renderSettings();
+      }
+    }
+
+    async function editAcl(target, existing = null) {
+      let action = 'set';
+      let kind = existing ? existing.kind : null;
+      let id = existing && existing.qualifier;
+      let permissions = null;
+      if (!existing) {
+        const selected = await chooseDialog(tr('settings.filesystem_acl_add'), [
+          [tr('settings.filesystem_acl_user'), 'user'],
+          [tr('settings.filesystem_acl_group'), 'group']
+        ]);
+        if (!selected) return;
+        kind = selected;
+        id = await promptD(
+          tr('settings.filesystem_acl_id'),
+          tr('settings.filesystem_acl_id_hint'), '', tr('common.lanjut'),
+          false, { inputType: 'number', inputMode: 'numeric' }
+        );
+        if (id == null || id === '') return;
+        permissions = await promptD(
+          tr('settings.filesystem_acl_permissions'),
+          tr('settings.filesystem_acl_permissions_hint'), 'r--', tr('common.lanjut')
+        );
+        if (permissions == null || permissions === '') return;
+      } else {
+        action = await chooseDialog(tr('settings.filesystem_acl_edit'), [
+          [tr('settings.filesystem_acl_edit'), 'set'],
+          [tr('settings.filesystem_acl_remove'), 'remove']
+        ]);
+        if (!action) return;
+        id = existing.qualifier;
+        if (action === 'set') {
+          permissions = await promptD(
+            tr('settings.filesystem_acl_permissions'),
+            tr('settings.filesystem_acl_permissions_hint'),
+            existing.permissions, tr('common.lanjut')
+          );
+          if (permissions == null || permissions === '') return;
+        }
+      }
+      const preview = await run(() => api('POST', '/developer/filesystem/acl/preview', {
+        action, path: target, kind, id: Number(id), permissions
+      }));
+      if (!preview) return;
+      const summary = [
+        tr('settings.filesystem_acl_change', {
+        target: preview.target, kind: tr('settings.filesystem_acl_' + preview.kind),
+        id: preview.id,
+        before: preview.before || tr('settings.filesystem_none'),
+        after: preview.after || tr('settings.filesystem_none')
+        }),
+        ...(preview.changes || []).map(change => tr('settings.filesystem_acl_change_line', {
+          entry: change.entry,
+          before: change.before || tr('settings.filesystem_none'),
+          after: change.after || tr('settings.filesystem_none')
+        })),
+        preview.affectedEntries > 1
+          ? tr('settings.filesystem_acl_affected', { count: preview.affectedEntries })
+          : null,
+        tr('settings.filesystem_acl_warning')
+      ].filter(Boolean).join('\n\n');
+      if (!await confirmD(
+        tr('settings.filesystem_acl_preview'), summary,
+        tr('settings.filesystem_acl_apply'), true
+      )) return;
+      const confirmation = await promptD(
+        tr('settings.filesystem_acl_confirm'),
+        tr('settings.filesystem_acl_confirm_hint', { target: preview.target }),
+        '', tr('common.lanjut')
+      );
+      if (confirmation !== preview.target) {
+        if (confirmation != null) toast(tr('settings.filesystem_confirmation_mismatch'));
+        return;
+      }
+      const result = await run(() => api('POST', '/developer/filesystem/acl/apply', {
+        previewId: preview.previewId, confirmation
+      }));
+      if (result) {
+        toast(tr('settings.filesystem_acl_applied'));
+        await showPermissions(target);
+      }
+    }
+
+    async function showPermissions(target) {
+      const info = await api('GET', '/developer/filesystem/permissions?path=' + encodeURIComponent(target)).catch(() => null);
+      if (!info) {
+        toast(tr('settings.filesystem_permission_load_failed'));
+        return;
+      }
+      const group = stGroup(tr('settings.filesystem_permissions'));
+      group.card.append(
+        stRow({ label: tr('settings.filesystem_path'), value: info.path }),
+        stRow({ label: tr('settings.filesystem_type'), value: tr('settings.filesystem_kind_' + info.kind) }),
+        stRow({ label: tr('settings.filesystem_owner'), value: info.user + ' (' + info.uid + ')' }),
+        stRow({ label: tr('settings.filesystem_group'), value: info.group + ' (' + info.gid + ')' }),
+        stRow({ label: tr('settings.filesystem_mode'), value: info.mode, sub: info.symbolicMode }),
+        stRow({ label: tr('settings.filesystem_size'), value: formatBytes(info.sizeBytes) })
+      );
+      if (info.acl.available) {
+        group.card.append(stNote(tr('settings.filesystem_acl_note')));
+        info.acl.items.forEach(entry => {
+          const label = entry.default ? tr('settings.filesystem_acl_default') : '';
+          const qualifier = entry.qualifier ? ' ' + entry.qualifier : '';
+          const row = stRow({
+            label: [label, tr('settings.filesystem_acl_' + entry.kind) + qualifier].filter(Boolean).join(' '),
+            value: entry.permissions + (entry.effective
+              ? ' (' + tr('settings.filesystem_acl_effective') + ' ' + entry.effective + ')'
+              : ''),
+            fn: status.writable && status.features.acl && !entry.default && entry.qualifier &&
+              ['user', 'group'].includes(entry.kind)
+              ? () => editAcl(info.path, entry) : null
+          });
+          group.card.append(row);
+        });
+        if (status.writable && status.features.acl && info.kind !== 'symlink') group.card.append(stRow({
+          icon: 'add', label: tr('settings.filesystem_acl_add'),
+          sub: tr('settings.filesystem_acl_single_path'),
+          fn: () => editAcl(info.path)
+        }));
+      } else {
+        group.card.append(stNote(tr('settings.filesystem_acl_unavailable', {
+          reason: tr('settings.filesystem_reason_' + info.acl.reason)
+        })));
+      }
+      body.append(group);
+    }
+
+    async function restoreBackup(item) {
+      if (!['acl', 'mount'].includes(item.type)) return;
+      const base = '/developer/filesystem/' + item.type + '/rollback';
+      const preview = await run(() => api('POST', base + '/preview', { backupId: item.id }));
+      if (!preview) return;
+      const description = item.type === 'mount'
+        ? tr('settings.filesystem_mount_change', {
+          action: tr('settings.filesystem_action_' + preview.action),
+          target: preview.target, source: preview.source, filesystem: preview.filesystem
+        })
+        : tr('settings.filesystem_acl_restore_change', {
+          target: preview.target, before: preview.before, after: preview.after
+        });
+      if (!await confirmD(
+        tr('settings.filesystem_restore_preview'),
+        description + '\n\n' + tr('settings.filesystem_restore_warning'),
+        tr('settings.filesystem_restore_apply'), true
+      )) return;
+      const confirmation = await promptD(
+        tr('settings.filesystem_restore_confirm'),
+        tr('settings.filesystem_mount_confirm_hint', { target: preview.target }),
+        '', tr('common.lanjut')
+      );
+      if (confirmation !== preview.target) {
+        if (confirmation != null) toast(tr('settings.filesystem_confirmation_mismatch'));
+        return;
+      }
+      const result = await run(() => api('POST', '/developer/filesystem/' + item.type + '/apply', {
+        previewId: preview.previewId, confirmation
+      }));
+      if (result) {
+        toast(tr('settings.filesystem_restore_applied'));
+        renderSettings();
+      }
+    }
+
+    const mountsInfo = data.sections.mounts;
+    const mounts = stGroup(tr('settings.filesystem_mounts'));
+    if (!mountsInfo.available) {
+      mounts.card.append(stNote(tr('settings.filesystem_section_unavailable', {
+        reason: tr('settings.filesystem_reason_' + mountsInfo.reason)
+      })));
+    } else {
+      mounts.card.append(stNote(tr('settings.filesystem_mount_note')));
+      mountsInfo.items.forEach(item => {
+        const capacity = item.capacity
+          ? tr('settings.filesystem_capacity', {
+            used: formatBytes(item.capacity.usedBytes), total: formatBytes(item.capacity.totalBytes)
+          }) : tr('settings.filesystem_capacity_unavailable');
+        const inode = item.inodes
+          ? tr('settings.filesystem_inodes', {
+            used: item.inodes.used, total: item.inodes.total,
+            percent: item.inodes.usedPercent == null ? '-' : item.inodes.usedPercent
+          }) : '';
+        mounts.card.append(stRow({
+          icon: item.mounted ? 'storage' : 'folder',
+          label: item.target,
+          value: tr(item.mounted ? 'settings.filesystem_mounted' : 'settings.filesystem_unmounted'),
+          sub: [item.source, item.type, capacity, inode].filter(Boolean).join(' · ')
+        }));
+        if (status.writable && status.features.mount && item.manageable) mounts.card.append(stRow({
+          icon: item.mounted ? 'link_off' : 'link',
+          label: tr('settings.filesystem_action_' + (item.mounted ? 'unmount' : 'mount')),
+          sub: item.target,
+          danger: item.mounted,
+          fn: () => runMountAction(item)
+        }));
+      });
+      if (mountsInfo.truncated) mounts.card.append(stNote(tr('settings.filesystem_limited', { count: mountsInfo.items.length })));
+    }
+
+    const accountsInfo = data.sections.accounts;
+    const accounts = stGroup(tr('settings.filesystem_accounts'));
+    if (!accountsInfo.available) {
+      accounts.card.append(stNote(tr('settings.filesystem_section_unavailable', {
+        reason: tr('settings.filesystem_reason_' + accountsInfo.reason)
+      })));
+    } else {
+      accounts.card.append(stNote(tr('settings.filesystem_accounts_readonly')));
+      accountsInfo.users.slice(0, 100).forEach(item => accounts.card.append(stRow({
+        label: item.name, value: 'UID ' + item.uid,
+        sub: tr('settings.filesystem_user_detail', { gid: item.gid, home: item.home, shell: item.shell })
+      })));
+      if (accountsInfo.usersTruncated || accountsInfo.usersTotal > 100) {
+        accounts.card.append(stNote(tr('settings.filesystem_limited', { count: 100 })));
+      }
+      accounts.card.append(stNote(tr('settings.filesystem_groups')));
+      accountsInfo.groups.slice(0, 100).forEach(item => accounts.card.append(stRow({
+        label: item.name, value: 'GID ' + item.gid,
+        sub: item.members.join(', ') || tr('settings.filesystem_group_empty')
+      })));
+      if (accountsInfo.groupsTruncated || accountsInfo.groupsTotal > 100) {
+        accounts.card.append(stNote(tr('settings.filesystem_limited', { count: 100 })));
+      }
+    }
+
+    const quotasInfo = data.sections.quotas;
+    const quotas = stGroup(tr('settings.filesystem_quotas'));
+    if (!quotasInfo.available) {
+      quotas.card.append(stNote(tr('settings.filesystem_section_unavailable', {
+        reason: tr('settings.filesystem_reason_' + quotasInfo.reason)
+      })));
+    } else if (!quotasInfo.items.length) {
+      quotas.card.append(stNote(tr('settings.filesystem_quota_empty', { user: quotasInfo.user })));
+    } else {
+      quotas.card.append(stNote(tr('settings.filesystem_quota_user', { user: quotasInfo.user })));
+      quotasInfo.items.forEach(item => quotas.card.append(stRow({
+        label: item.filesystem,
+        value: tr('settings.filesystem_quota_blocks', {
+          used: item.usedKiB, soft: item.softLimitKiB, hard: item.hardLimitKiB
+        }),
+        sub: tr('settings.filesystem_quota_files', {
+          used: item.filesUsed, soft: item.filesSoftLimit, hard: item.filesHardLimit
+        })
+      })));
+    }
+
+    const permissions = stGroup(tr('settings.filesystem_permissions'));
+    permissions.card.append(stNote(tr('settings.filesystem_permission_note')));
+    permissions.card.append(stRow({
+      icon: 'search', label: tr('settings.filesystem_permission_inspect'),
+      fn: async () => {
+        const target = await promptD(
+          tr('settings.filesystem_permission_inspect'),
+          tr('settings.filesystem_permission_path_hint'), '', tr('common.lanjut')
+        );
+        if (target) await showPermissions(target);
+      }
+    }));
+
+    const backups = await api('GET', '/developer/filesystem/backups').catch(() => null);
+    const groups = [mounts, accounts, quotas, permissions];
+    if (backups && backups.items.length) {
+      const backupGroup = stGroup(tr('settings.filesystem_backups'));
+      backups.items.forEach(item => backupGroup.card.append(stRow({
+        label: tr('settings.filesystem_backup_' + item.type),
+        value: item.target,
+        sub: new Date(item.createdAt).toLocaleString(I18N.current().replace('_', '-')),
+        chevron: status.writable && item.restorable,
+        fn: status.writable && item.restorable ? () => restoreBackup(item) : null
+      })));
+      groups.push(backupGroup);
+    }
+    if (!status.writable) groups.push(stNote(tr('settings.filesystem_readonly')));
+    body.append(...groups);
   }
 };
 

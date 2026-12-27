@@ -144,7 +144,7 @@ Jangan mencampur chain `input`, `output`, dan `forward` dalam label UI.
 | 3 | System Diagnostics & Monitoring | Menyusul | Selesai |
 | 4 | Kernel & System Configuration | Menyusul | Selesai |
 | 5 | Environment, Runtime & Scheduled Tasks | Menyusul | Selesai |
-| 6 | Filesystem, Users & Permissions | Menyusul | Belum dikerjakan |
+| 6 | Filesystem, Users & Permissions | Menyusul | Selesai |
 | 7 | Advanced Controls & Hardening | Opsional/bertahap | Belum dikerjakan |
 
 Status diperbarui 27 Desember 2026. Fase 2 lulus 95 test; validasi pada host systemd mencakup status, daftar service, detail, dan journal secara read-only. Aksi yang mengubah service tidak dijalankan pada host; perilakunya diuji dengan mock `systemctl`.
@@ -154,6 +154,8 @@ Fase 3 lulus dalam suite 102 test. Validasi host dilakukan read-only untuk snaps
 Fase 4 lulus dalam suite 111 test. Validasi host read-only berhasil untuk kernel, allowlist sysctl, process limits, swap, modul kernel, hostname, dan timezone/sinkronisasi. Test perubahan memakai fixture/mock; tidak ada konfigurasi host yang diubah saat validasi.
 
 Fase 5 lulus dalam suite 118 test. Inspector menampilkan environment dengan redaksi secret, PATH, inventory runtime/compiler dan shared libraries, crontab pengguna RHpanel, serta systemd timers. Test mutasi cron memakai mock untuk validasi, preview, konfirmasi pemilik, stale check, dan audit; tidak ada crontab host yang diubah.
+
+Fase 6 lulus dalam suite 130 test. Validasi host filesystem dilakukan read-only untuk mount, kapasitas/inode, akun/grup, permission, dan ketersediaan quota/ACL; pada host validasi, tool quota dan ACL tidak tersedia sehingga bagian tersebut dilaporkan unavailable. Mutasi mount dan ACL diuji memakai fixture/process runner mock; tidak ada mount, ACL, atau `/etc/fstab` host yang diubah.
 
 **Instruksi prioritas:** fase 0 dan fase 1 merupakan satu deliverable awal. Fase 2 dan seterusnya tidak boleh menghambat penyelesaian fase 1.
 
@@ -972,16 +974,18 @@ Kontrak:
 - Fitur mount/unmount berisiko tinggi.
 - Jangan unmount filesystem yang sedang dipakai RHpanel atau root filesystem.
 - Periksa mount dependencies dan busy state.
-- Perubahan `/etc/fstab` harus backup dan preview.
-- User/group management tidak boleh mengubah UID 0 atau akun sistem kritis tanpa guard khusus.
+- Mount/unmount hanya menargetkan entri `/etc/fstab` yang cocok; fitur ini tidak mengedit `/etc/fstab`.
+- User/group inventory bersifat read-only pada fase ini.
 - Jangan menampilkan password hash.
-- Permission/ACL recursive changes wajib menampilkan target dan estimasi dampak.
-- Jangan membuat operasi rekursif sebagai default.
+- ACL editor hanya mengubah named user/group entry pada satu path dan memakai UID/GID numerik.
+- Perubahan ACL menampilkan dampak mask/effective permission dan menolak permintaan recursive.
+- Skip `statfs` pada filesystem virtual/network yang berpotensi menahan proses jika mount tidak responsif.
 
 Acceptance:
 - Read-only inspector berfungsi lebih dulu.
 - Mutasi memiliki preview, konfirmasi, dan backup.
 - Operasi berbahaya ditolak jika target tidak aman.
+- Pemulihan backup juga memakai preview, konfirmasi, stale check, dan verifikasi.
 
 ---
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+- Tambah Filesystem, Users & Permissions untuk mount, kapasitas/inode, inventory user/group, kuota akun RHpanel, serta inspector permission dan ACL.
+- Tambah mount/unmount terbatas ke target aman dari `/etc/fstab`, dengan busy/dependency checks, preview, konfirmasi, stale check, backup, dan preview pemulihan; `/etc/fstab` tidak diubah.
+- Tambah perubahan ACL non-rekursif untuk satu path dengan UID/GID numerik, preview dampak mask/effective permission, konfirmasi, backup, restore, dan verifikasi.
+
 ## 0.8.1
 - Tampilkan environment, direktori PATH, dan shared libraries sebagai daftar terstruktur yang bisa dicari.
 

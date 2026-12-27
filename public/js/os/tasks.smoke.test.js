@@ -37,7 +37,7 @@ test('settings: semua halaman render tanpa error, setSetting menerapkan perubaha
   if(u==='/layout')return{layout:null};
   return{};};
  run(`S.sys={version:'0.2.0'};installEv=null;`);
- for (const page of ['root','appearance','wallpaper','language','home','apps','tools','security','system','developer','system-services','system-service','system-diagnostics','system-configuration','runtime-tasks','firewall','backup','about']) {
+ for (const page of ['root','appearance','wallpaper','language','home','apps','tools','security','system','developer','system-services','system-service','system-diagnostics','system-configuration','runtime-tasks','filesystem-access','firewall','backup','about']) {
    run(`settingsStack.length=0; pushSettings('${page}')`);
    await new Promise(r=>setTimeout(r,30));
  }
@@ -99,6 +99,52 @@ test('runtime tasks page renders masked environment values and scheduled tasks',
   ctx.api=originalApi;
   ctx.stRow=originalRow;
   ctx.document.createElement=originalCreateElement;
+ }
+});
+
+test('filesystem access page renders mounts, accounts, quota, and gated permission actions', async () => {
+ const rendered=[];
+ const rows=[];
+ const originalH=ctx.h, originalApi=ctx.api, originalRow=ctx.stRow, originalTr=ctx.tr;
+ ctx.h=(tag,cls,text)=>{if(typeof text==='string')rendered.push(text);return mk()};
+ ctx.stRow=row=>{rows.push(row);return mk()};
+ ctx.tr=(key,params)=>{rendered.push(key);return key+(params?' '+JSON.stringify(params):'')};
+ ctx.api=async(m,u)=>{
+  if(m==='GET'&&u==='/developer/filesystem/status')return{
+   available:true,writable:true,features:{acl:true,mount:true,quota:true}
+  };
+  if(m==='GET'&&u==='/developer/filesystem')return{
+   available:true,sections:{
+    mounts:{available:true,total:1,truncated:false,items:[{
+     target:'/mnt/archive',source:'/dev/vdb1',type:'ext4',mounted:true,
+     fstabConfigured:true,manageable:true,
+     capacity:{usedBytes:1024,totalBytes:4096},
+     inodes:{used:4,total:10,usedPercent:40}
+    }]},
+    accounts:{available:true,users:[{
+     name:'paneluser',uid:1000,gid:1000,home:'/home/paneluser',shell:'/bin/sh'
+    }],groups:[{name:'paneluser',gid:1000,members:['paneluser']}],usersTotal:1,
+    groupsTotal:1,usersTruncated:false,groupsTruncated:false},
+    quotas:{available:true,user:'paneluser',items:[]}
+   }
+  };
+  if(m==='GET'&&u==='/developer/filesystem/backups')return{items:[]};
+  throw new Error('unexpected API: '+m+' '+u);
+ };
+ try {
+  await vm.runInContext(`SETTINGS_PAGES['filesystem-access'].render(document.createElement('div'))`,ctx);
+  assert.ok(rendered.includes('settings.filesystem_mounts'));
+  assert.ok(rendered.includes('settings.filesystem_accounts'));
+  assert.ok(rendered.includes('settings.filesystem_quotas'));
+  assert.ok(rows.some(row=>row.label==='/mnt/archive'));
+  assert.ok(rows.some(row=>row.label==='paneluser'));
+  assert.ok(rows.some(row=>row.label==='settings.filesystem_permission_inspect'));
+  assert.ok(rows.some(row=>row.label==='settings.filesystem_action_unmount'&&typeof row.fn==='function'));
+ } finally {
+  ctx.h=originalH;
+  ctx.api=originalApi;
+  ctx.stRow=originalRow;
+  ctx.tr=originalTr;
  }
 });
 

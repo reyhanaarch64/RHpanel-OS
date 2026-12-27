@@ -33,6 +33,7 @@ const { createSystemServices } = require('./server/services/system/system-servic
 const { createSystemDiagnostics } = require('./server/services/system/diagnostics');
 const { createSystemConfiguration } = require('./server/services/system/system-configuration');
 const { createSystemRuntimeTasks } = require('./server/services/system/runtime-tasks');
+const { createSystemFilesystemAccess } = require('./server/services/system/filesystem-access');
 const state = require('./server/state');
 const registerPublicShares = require('./server/routes/public-shares');
 const registerProcessRoutes = require('./server/routes/processes');
@@ -175,9 +176,15 @@ const systemRuntimeTasks = createSystemRuntimeTasks({
   isDeveloperEnabled: () => developerService.isDeveloperEnabled(),
   audit: event => audit.add('system.runtime', event)
 });
+const systemFilesystemAccess = createSystemFilesystemAccess({
+  HttpError, dataDir: config.dataDir,
+  isDeveloperEnabled: () => developerService.isDeveloperEnabled(),
+  audit: event => audit.add('system.filesystem', event),
+  protectedPaths: [process.cwd(), config.dataDir]
+});
 registerDeveloperRoutes(app, {
   wrap, service: developerService, systemServices, systemDiagnostics,
-  systemConfiguration, systemRuntimeTasks
+  systemConfiguration, systemRuntimeTasks, systemFilesystemAccess
 });
 
 const scriptJobs = registerScriptJobs(app, {

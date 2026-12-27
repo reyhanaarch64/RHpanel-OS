@@ -1,6 +1,6 @@
 # RHpanel OS
 
-Panel administrasi VPS pribadi berbasis Node.js/Express dengan antarmuka ala OS mobile: file manager, terminal interaktif, process manager, package manager, aplikasi pihak ketiga (`.rpk`), homescreen yang bisa diatur, dan app Pengaturan. Versi **0.8.1**.
+Panel administrasi VPS pribadi berbasis Node.js/Express dengan antarmuka ala OS mobile: file manager, terminal interaktif, process manager, package manager, aplikasi pihak ketiga (`.rpk`), homescreen yang bisa diatur, dan app Pengaturan. Versi **0.9.0**.
 
 Dibuat untuk dipakai sendiri. Panel ini memberi akses shell ke server, jadi perlakukan token seperti password root.
 
@@ -82,6 +82,8 @@ Unit custom saat ini dibuat dari template tervalidasi untuk aplikasi Node.js. RH
 **System Diagnostics & Monitoring** adalah halaman read-only untuk CPU, memory/swap, load average, disk/inode dan I/O, statistik interface, listening TCP ports dan port UDP terikat, failed services, serta log kernel/boot/event. Data diambil dari sumber OS (`/proc`, `statfs`, `systemctl`, dan `journalctl`) dan tiap bagian menampilkan unavailable jika sumber atau izinnya tidak tersedia. Filesystem virtual dan jaringan dikecualikan dari statistik disk agar sampling tidak tersangkut pada mount eksternal. Snapshot diperbarui tiap 15 detik; ini polling, bukan streaming real-time. CPU dan rate I/O/network baru tersedia setelah dua sampel. Log dibatasi maksimal 100 baris di UI (200 di API), rentang satu jam untuk event dan tujuh hari untuk kernel/boot, dengan redaksi dasar untuk credential yang umum. Ringkasan kesehatan memakai ambang sederhana, bukan diagnosis.
 
 **Runtime & Scheduled Tasks** menampilkan environment proses RHpanel dengan nilai credential disamarkan, direktori PATH, versi Node.js/Python/PHP/Go/Java/GCC/Clang yang tersedia, shared libraries dari `ldconfig`, crontab pengguna RHpanel, dan systemd timers. Runtime hanya dideteksi; RHpanel tidak memasang runtime. Perubahan cron dibatasi ke crontab pengguna RHpanel, divalidasi, dipreview, dikonfirmasi dengan nama pengguna, dan ditolak jika crontab berubah setelah preview. Systemd timers bersifat read-only.
+
+**Filesystem, Users & Permissions** menampilkan mount, tipe filesystem, kapasitas/inode, inventaris akun/grup, kuota akun RHpanel, serta permission dan ACL path. Mount/unmount hanya tersedia untuk entri `/etc/fstab` yang cocok, memakai preview, konfirmasi exact mount point, pemeriksaan busy state, dan backup untuk pemulihan; RHpanel tidak mengubah `/etc/fstab`. ACL hanya dapat diubah pada satu path dengan UID/GID numerik, preview dampak mask, stale check, konfirmasi exact path, dan backup. Perubahan ini membutuhkan root dan Opsi Pengembang; user/group inventory bersifat read-only, password hash tidak dikirim, dan filesystem virtual/network tidak dipanggil untuk statfs agar mount yang tidak responsif tidak menahan panel.
 
 Fase awal hanya mendukung **nftables** di Linux. RHpanel tidak memasang package firewall, tidak fallback ke iptables, dan tidak mengelola firewall provider/cloud. Jika binary, kernel, privilege, atau rollback worker tidak mendukung operasi, fitur ditandai tidak tersedia dan perubahan ditolak.
 

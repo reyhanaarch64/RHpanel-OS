@@ -96,9 +96,22 @@ test('developer routes expose host info and forward firewall transactions throug
     previewCron: async input => ({ action: input.action, previewId: 'runtime-preview' }),
     applyCron: async input => ({ updated: true, previewId: input.previewId })
   };
+  const systemFilesystemAccess = {
+    status: async () => ({ available: true, writable: true }),
+    overview: async () => ({ available: true, sections: {} }),
+    inspectPermissions: async target => ({ path: target, acl: { available: true, items: [] } }),
+    listBackups: async () => [{ id: 'fs-backup' }],
+    previewMount: async input => ({ action: input.action, previewId: 'mount-preview' }),
+    applyMount: async input => ({ applied: true, previewId: input.previewId }),
+    previewMountRollback: async input => ({ backupId: input.backupId, previewId: 'mount-rollback' }),
+    previewAcl: async input => ({ action: input.action, previewId: 'acl-preview' }),
+    previewAclRollback: async input => ({ backupId: input.backupId, previewId: 'acl-rollback' }),
+    applyAcl: async input => ({ applied: true, previewId: input.previewId })
+  };
   const app = fakeApp();
   registerDeveloper(app, {
     wrap, service, systemServices, systemDiagnostics, systemConfiguration, systemRuntimeTasks,
+    systemFilesystemAccess,
     getSystemInfo: () => ({ hostname: 'test-host', privilege: { status: 'non_root' } })
   });
   assert.equal((await app.call('GET', '/api/system/info')).body.hostname, 'test-host');
@@ -178,6 +191,28 @@ test('developer routes expose host info and forward firewall transactions throug
   assert.equal((await app.call('POST', '/api/developer/runtime/cron/apply', {
     body: { previewId: 'runtime-preview' }
   })).body.updated, true);
+  assert.equal((await app.call('GET', '/api/developer/filesystem/status')).body.writable, true);
+  assert.equal((await app.call('GET', '/api/developer/filesystem')).body.available, true);
+  assert.equal((await app.call('GET', '/api/developer/filesystem/permissions?path=%2Ftmp%2Fexample')).body.path, '/tmp/example');
+  assert.equal((await app.call('GET', '/api/developer/filesystem/backups')).body.items[0].id, 'fs-backup');
+  assert.equal((await app.call('POST', '/api/developer/filesystem/mount/preview', {
+    body: { action: 'unmount', target: '/mnt/backup' }
+  })).body.previewId, 'mount-preview');
+  assert.equal((await app.call('POST', '/api/developer/filesystem/mount/apply', {
+    body: { previewId: 'mount-preview' }
+  })).body.applied, true);
+  assert.equal((await app.call('POST', '/api/developer/filesystem/mount/rollback/preview', {
+    body: { backupId: 'fs-backup' }
+  })).body.previewId, 'mount-rollback');
+  assert.equal((await app.call('POST', '/api/developer/filesystem/acl/preview', {
+    body: { action: 'set', path: '/tmp/example', kind: 'user', id: 1000, permissions: 'r--' }
+  })).body.previewId, 'acl-preview');
+  assert.equal((await app.call('POST', '/api/developer/filesystem/acl/rollback/preview', {
+    body: { backupId: 'fs-backup' }
+  })).body.previewId, 'acl-rollback');
+  assert.equal((await app.call('POST', '/api/developer/filesystem/acl/apply', {
+    body: { previewId: 'acl-preview' }
+  })).body.applied, true);
 });
 
 test('wallpaper: upload, list, ambil, tolak bukan gambar/svg, hapus', async () => {

@@ -4,7 +4,7 @@ const { systemInfo } = require('../services/system/info');
 
 function registerDeveloperRoutes(app, {
   wrap, service, systemServices, systemDiagnostics, systemConfiguration,
-  systemRuntimeTasks, getSystemInfo = systemInfo
+  systemRuntimeTasks, systemFilesystemAccess, getSystemInfo = systemInfo
 }) {
   app.get('/api/system/info', wrap(async (req, res) => {
     res.json(getSystemInfo());
@@ -142,6 +142,37 @@ function registerDeveloperRoutes(app, {
   }));
   app.post('/api/developer/runtime/cron/apply', wrap(async (req, res) => {
     res.json(await systemRuntimeTasks.applyCron(req.body || {}));
+  }));
+
+  app.get('/api/developer/filesystem/status', wrap(async (req, res) => {
+    res.json(await systemFilesystemAccess.status());
+  }));
+  app.get('/api/developer/filesystem', wrap(async (req, res) => {
+    res.json(await systemFilesystemAccess.overview());
+  }));
+  app.get('/api/developer/filesystem/permissions', wrap(async (req, res) => {
+    res.json(await systemFilesystemAccess.inspectPermissions(req.query.path || ''));
+  }));
+  app.get('/api/developer/filesystem/backups', wrap(async (req, res) => {
+    res.json({ items: await systemFilesystemAccess.listBackups() });
+  }));
+  app.post('/api/developer/filesystem/mount/preview', wrap(async (req, res) => {
+    res.json(await systemFilesystemAccess.previewMount(req.body || {}));
+  }));
+  app.post('/api/developer/filesystem/mount/apply', wrap(async (req, res) => {
+    res.json(await systemFilesystemAccess.applyMount(req.body || {}));
+  }));
+  app.post('/api/developer/filesystem/mount/rollback/preview', wrap(async (req, res) => {
+    res.json(await systemFilesystemAccess.previewMountRollback(req.body || {}));
+  }));
+  app.post('/api/developer/filesystem/acl/preview', wrap(async (req, res) => {
+    res.json(await systemFilesystemAccess.previewAcl(req.body || {}));
+  }));
+  app.post('/api/developer/filesystem/acl/rollback/preview', wrap(async (req, res) => {
+    res.json(await systemFilesystemAccess.previewAclRollback(req.body || {}));
+  }));
+  app.post('/api/developer/filesystem/acl/apply', wrap(async (req, res) => {
+    res.json(await systemFilesystemAccess.applyAcl(req.body || {}));
   }));
 }
 
