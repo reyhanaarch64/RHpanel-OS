@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.7.1
+- Perbaiki dan lengkapi terjemahan Basa Sunda, terutama untuk Opsi Pengembang, firewall, layanan sistem, diagnostik, dan konfigurasi sistem.
+
 ## 0.7.0
 - Tambah halaman Kernel & System Configuration untuk info kernel, parameter sysctl allowlist, process/system limits, status swap, kernel modules, hostname, timezone, dan sinkronisasi waktu.
 - Tambah perubahan sysctl, limits, hostname, timezone, dan swap melalui preview tervalidasi; konfigurasi persisten hanya ditulis ke file khusus yang dikelola RHpanel dengan backup dan rollback.
