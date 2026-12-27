@@ -152,9 +152,9 @@ function showApp() {
   $('#app').classList.remove('hidden');
 }
 async function doLogin(credentialOverride) {
-  const credential = credentialOverride === undefined
-    ? (LOGIN_METHOD === 'pattern' ? (LOGIN_PATTERN ? LOGIN_PATTERN.value() : '') : $('#lgToken').value.trim())
-    : credentialOverride;
+  const credential = typeof credentialOverride === 'string'
+    ? credentialOverride
+    : (LOGIN_METHOD === 'pattern' ? (LOGIN_PATTERN ? LOGIN_PATTERN.value() : '') : $('#lgToken').value.trim());
   if (!credential) return;
   if (LOGIN_METHOD === 'pin' && !/^\d{6,12}$/.test(credential)) {
     $('#lgErr').textContent = tr('auth.setup_pin');

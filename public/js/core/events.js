@@ -79,7 +79,7 @@ function wire() {
     if (fs.length) startUpload(fs);
   };
 
-  $('#lgBtn').onclick = doLogin;
+  $('#lgBtn').onclick = () => doLogin();
   $('#lgToken').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
   $('#lgEye').onclick = () => {
     const i = $('#lgToken');
