@@ -114,6 +114,15 @@ test('developer activation requires root while firewall changes use preview, pen
   const nonRoot = fixture({ inspect: () => ({ status: 'non_root', netAdmin: false, reason: 'root_required' }) });
   await assert.rejects(nonRoot.service.setDeveloperEnabled(true), error => error.code === 'err.developer_root_required');
 
+  const restrictedRoot = fixture({
+    inspect: () => ({ status: 'restricted_root', uid: 0, euid: 0, netAdmin: false, reason: 'net_admin_missing' })
+  });
+  assert.equal((await restrictedRoot.service.setDeveloperEnabled(true)).enabled, true);
+  await assert.rejects(
+    restrictedRoot.service.preview('add', { rule: restrictedRoot.rule }),
+    error => error.code === 'err.developer_restricted'
+  );
+
   const f = fixture();
   assert.equal((await f.service.setDeveloperEnabled(true)).enabled, true);
   await assert.rejects(f.service.preview('add', { rule: { ...f.rule, source: 'bad; flush ruleset' } }), error => error.code === 'err.firewall_invalid_rule');

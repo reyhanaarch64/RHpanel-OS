@@ -289,8 +289,9 @@ function tapDeveloperHostname() {
 async function activateDeveloperOptions() {
   const status = await run(() => api('GET', '/developer/status'));
   if (!status) return;
-  if (status.privilege.status === 'non_root') { toast(tr('settings.dev_root_required'), 'err'); return; }
-  if (status.privilege.status !== 'root') { toast(tr('settings.dev_restricted'), 'err'); return; }
+  const hasRoot = status.privilege.euid === 0 || status.privilege.status === 'root';
+  if (!hasRoot && status.privilege.status === 'non_root') { toast(tr('settings.dev_root_required'), 'err'); return; }
+  if (!hasRoot) { toast(tr('settings.dev_restricted'), 'err'); return; }
   const saved = await run(() => api('PUT', '/developer/status', { enabled: true }));
   if (!saved) return;
   toast(tr('settings.dev_enabled'));
@@ -722,7 +723,171 @@ SETTINGS_PAGES.developer = {
       value: firewall.available ? '' : tr('settings.unavailable'),
       chevron: firewall.available, fn: firewall.available ? goto('firewall') : null
     }));
-    body.append(group, stNote(tr('settings.firewall_coexistence')));
+    const services = stGroup(tr('settings.developer_system'));
+    services.card.append(stRow({
+      icon: 'settings_applications', color: '#5856d6', label: tr('settings.system_services'),
+      sub: tr('settings.system_services_sub'), chevron: true, fn: goto('system-services')
+    }));
+    body.append(group, services, stNote(tr('settings.firewall_coexistence')));
+  }
+};
+
+SETTINGS_PAGES['system-services'] = {
+  title: () => tr('settings.system_services'),
+  async render(body) {
+    const status = await api('GET', '/developer/services/status').catch(() => null);
+    if (!status || !status.available) {
+      const reason = status ? tr('settings.system_services_reason_' + status.reason) : tr('settings.system_services_load_failed');
+      body.append(stNote(tr('settings.system_services_unavailable', { reason })));
+      return;
+    }
+    const statusGroup = stGroup(tr('settings.system_services_status'));
+    statusGroup.card.append(stRow({
+      label: tr('settings.system_services_manager'),
+      value: 'systemd ' + status.systemdVersion
+    }));
+    const actions = stGroup();
+    actions.card.append(
+      stRow({
+        icon: 'add', color: '#30b0c7', label: tr('settings.system_service_custom'),
+        sub: tr('settings.system_service_custom_sub'), chevron: true,
+        fn: () => createNodeSystemService(status.nodePath)
+      }),
+      stRow({
+        icon: 'refresh', label: tr('settings.system_services_reload'),
+        fn: async () => {
+          if (!await confirmD(
+            tr('settings.system_services_reload'),
+            tr('settings.system_services_reload_confirm'),
+            tr('settings.system_services_reload'), true
+          )) return;
+          const result = await run(() => api('POST', '/developer/services/daemon-reload'));
+          if (result) { toast(tr('settings.system_services_reloaded')); renderSettings(); }
+        }
+      })
+    );
+    const list = await api('GET', '/developer/services').catch(() => null);
+    const services = stGroup(tr('settings.system_services_list'));
+    if (!list) {
+      services.card.append(stNote(tr('settings.system_services_load_failed')));
+    } else if (!list.items.length) {
+      services.card.append(stNote(tr('settings.system_services_empty')));
+    } else {
+      list.items.forEach(item => {
+        const bootKey = item.unitFileState === 'enabled-runtime' ? 'enabled_runtime' :
+          (['enabled', 'disabled', 'static', 'masked'].includes(item.unitFileState) ? item.unitFileState : 'unknown');
+        services.card.append(stRow({
+          label: item.unit,
+          sub: [item.description, tr('settings.system_services_boot_' + bootKey)].filter(Boolean).join(' · '),
+          value: tr('settings.system_services_state_' + item.state),
+          chevron: true, fn: () => pushSettings('system-service', { unit: item.unit })
+        }));
+      });
+      if (list.truncated) services.card.append(stNote(tr('settings.system_services_truncated')));
+    }
+    body.append(statusGroup, actions, services);
+  }
+};
+
+SETTINGS_PAGES['system-service'] = {
+  title: params => params && params.unit ? params.unit : tr('settings.system_services'),
+  async render(body, params) {
+    const unit = params && params.unit;
+    if (!unit) { body.append(stNote(tr('settings.system_services_load_failed'))); return; }
+    const detail = await api('GET', '/developer/services/' + encodeURIComponent(unit)).catch(() => null);
+    if (!detail) { body.append(stNote(tr('settings.system_services_load_failed'))); return; }
+
+    const bootKey = detail.unitFileState === 'enabled-runtime' ? 'enabled_runtime' :
+      (['enabled', 'disabled', 'static', 'masked'].includes(detail.unitFileState) ? detail.unitFileState : 'unknown');
+    const info = stGroup(tr('settings.system_service_details'));
+    info.card.append(
+      stRow({ label: tr('settings.system_service_description'), value: detail.description }),
+      stRow({ label: tr('settings.system_services_state'), value: tr('settings.system_services_state_' + detail.state) }),
+      stRow({ label: tr('settings.system_services_boot'), value: tr('settings.system_services_boot_' + bootKey) }),
+      stRow({ label: tr('settings.system_service_type'), value: detail.type || '—' }),
+      stRow({ label: tr('settings.system_service_pid'), value: detail.mainPid ? detail.mainPid : '—' })
+    );
+    if (detail.fragmentPath) info.card.append(stRow({
+      label: tr('settings.system_service_unit_file'), value: detail.fragmentPath
+    }));
+    const groups = [info];
+    if (detail.protected) groups.push(stNote(tr('settings.system_service_protected_note', { unit })));
+
+    const dependencyKeys = [
+      ['requires', 'settings.system_service_requires'],
+      ['wants', 'settings.system_service_wants'],
+      ['after', 'settings.system_service_after'],
+      ['before', 'settings.system_service_before'],
+      ['conflicts', 'settings.system_service_conflicts'],
+      ['requisite', 'settings.system_service_requisite'],
+      ['partOf', 'settings.system_service_part_of']
+    ];
+    const dependencies = stGroup(tr('settings.system_service_dependencies'));
+    dependencyKeys.forEach(([key, label]) => {
+      const values = detail.dependencies[key];
+      if (values && values.length) dependencies.card.append(stRow({ label: tr(label), value: values.join(', ') }));
+    });
+    if (dependencies.card.children.length) groups.push(dependencies);
+
+    const controls = stGroup(tr('settings.system_service_actions'));
+    const runAction = async action => {
+      const destructive = ['stop', 'restart', 'disable'].includes(action);
+      let confirmation;
+      if (detail.protected && destructive) {
+        confirmation = await promptD(
+          tr('settings.system_service_critical_title'),
+          tr('settings.system_service_critical_prompt', { unit }),
+          '', tr('common.lanjut')
+        );
+        if (confirmation !== unit) return;
+      } else if (destructive && !await confirmD(
+        tr('settings.system_service_confirm_title'),
+        tr('settings.system_service_confirm', { action: tr('settings.system_service_action_' + action), unit }),
+        tr('settings.system_service_action_' + action), true
+      )) return;
+      const result = await run(() => api(
+        'POST', '/developer/services/' + encodeURIComponent(unit) + '/action',
+        { action, confirmation }
+      ));
+      if (result) { toast(tr('settings.system_service_action_done', { action: tr('settings.system_service_action_' + action) })); renderSettings(); }
+    };
+    if (detail.state !== 'active') controls.card.append(stRow({
+      icon: 'play_arrow', label: tr('settings.system_service_action_start'), fn: () => runAction('start')
+    }));
+    if (detail.state === 'active' || detail.state === 'failed') controls.card.append(stRow({
+      icon: 'stop', label: tr('settings.system_service_action_stop'), danger: true, fn: () => runAction('stop')
+    }));
+    controls.card.append(stRow({
+      icon: 'restart_alt', label: tr('settings.system_service_action_restart'),
+      danger: detail.protected, fn: () => runAction('restart')
+    }));
+    if (detail.unitFileState === 'enabled' || detail.unitFileState === 'enabled-runtime') {
+      controls.card.append(stRow({
+        icon: 'toggle_off', label: tr('settings.system_service_action_disable'),
+        danger: true, fn: () => runAction('disable')
+      }));
+    } else if (detail.unitFileState === 'disabled') {
+      controls.card.append(stRow({
+        icon: 'toggle_on', label: tr('settings.system_service_action_enable'), fn: () => runAction('enable')
+      }));
+    }
+    controls.card.append(stRow({
+      icon: 'article', label: tr('settings.system_service_logs'), fn: async () => {
+        const result = await run(() => api('GET', '/developer/services/' + encodeURIComponent(unit) + '/logs?lines=100'));
+        if (!result) return;
+        const logs = stGroup(tr('settings.system_service_logs'));
+        const output = h('pre', 'st-note', result.output || tr('settings.system_service_logs_empty'));
+        output.style.maxHeight = '45dvh';
+        output.style.overflow = 'auto';
+        output.style.whiteSpace = 'pre-wrap';
+        output.style.wordBreak = 'break-word';
+        output.style.fontFamily = 'var(--mono)';
+        logs.card.append(output);
+        body.append(logs);
+      }
+    }));
+    groups.push(controls);
+    body.append(...groups);
   }
 };
 
@@ -847,6 +1012,40 @@ function chooseDialog(title, choices) {
     title, cancelVal: null,
     buttons: [...choices.map(([label, val]) => ({ label, val })), { label: tr('common.batal'), val: null }]
   });
+}
+
+async function createNodeSystemService(defaultNodePath) {
+  const name = await promptD(tr('settings.system_service_custom_name'), tr('settings.system_service_custom_name_hint'), '', tr('common.lanjut'));
+  if (name === null || name === undefined) return;
+  const workingDirectory = await promptD(tr('settings.system_service_working_directory'), tr('settings.system_service_working_directory_hint'), '', tr('common.lanjut'));
+  if (workingDirectory === null || workingDirectory === undefined) return;
+  const scriptPath = await promptD(tr('settings.system_service_script'), tr('settings.system_service_script_hint'), '', tr('common.lanjut'));
+  if (scriptPath === null || scriptPath === undefined) return;
+  const user = await promptD(tr('settings.system_service_user'), tr('settings.system_service_user_hint'), '', tr('common.simpan'));
+  if (user === null || user === undefined) return;
+  const nodePath = await promptD(tr('settings.system_service_node_path'), tr('settings.system_service_node_path_hint'), defaultNodePath || '', tr('common.simpan'));
+  if (nodePath === null || nodePath === undefined) return;
+  const payload = {
+    template: 'node', name: name.trim().toLowerCase(),
+    workingDirectory: workingDirectory.trim(), scriptPath: scriptPath.trim(),
+    user: user.trim(), nodePath: nodePath.trim()
+  };
+  const preview = await run(() => api('POST', '/developer/services/custom/preview', payload));
+  if (!preview) return;
+  const message = [
+    preview.unit,
+    tr('settings.system_service_preview_explanation'),
+    preview.content
+  ].join('\n\n');
+  if (!await confirmD(
+    tr('settings.system_service_preview'),
+    message, tr('settings.system_service_create'), true
+  )) return;
+  const result = await run(() => api('POST', '/developer/services/custom', { previewId: preview.previewId }));
+  if (result) {
+    toast(tr('settings.system_service_created', { unit: result.unit }));
+    pushSettings('system-service', { unit: result.unit });
+  }
 }
 
 async function editFirewallRule(direction, current) {

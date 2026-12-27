@@ -245,11 +245,18 @@ function createFirewallService({
     const p = await privilege();
     const firewall = await firewallStatus();
     return {
-      enabled: stored.enabled && p.status === 'root',
+      enabled: stored.enabled && p.euid === 0,
       requested: stored.enabled,
       privilege: p,
       features: { firewall: { available: firewall.available, provider: firewall.provider, reason: firewall.reason } }
     };
+  }
+
+  async function isDeveloperEnabled() {
+    await ready();
+    const stored = await readDeveloper();
+    const p = await privilege();
+    return stored.enabled && p.euid === 0;
   }
 
   async function setDeveloperEnabled(enabled) {
@@ -257,8 +264,10 @@ function createFirewallService({
     if (typeof enabled !== 'boolean') fail(400, 'status opsi pengembang tidak valid', 'err.developer_invalid');
     if (enabled) {
       const p = await privilege();
-      if (p.status === 'non_root') fail(403, 'akses root diperlukan untuk mengaktifkan Opsi Pengembang', 'err.developer_root_required');
-      if (p.status !== 'root') fail(403, 'akses sistem terbatas; Opsi Pengembang tidak dapat diaktifkan', 'err.developer_restricted');
+      if (p.euid !== 0) {
+        if (p.status === 'non_root') fail(403, 'akses root diperlukan untuk mengaktifkan Opsi Pengembang', 'err.developer_root_required');
+        fail(403, 'akses sistem terbatas; Opsi Pengembang tidak dapat diaktifkan', 'err.developer_restricted');
+      }
     }
     await writeDeveloper(enabled);
     await audit({ action: 'developer.toggle', result: 'success', enabled });
@@ -563,7 +572,7 @@ function createFirewallService({
   }
 
   return {
-    ready, developerStatus, setDeveloperEnabled, firewallStatus, listRules,
+    ready, developerStatus, isDeveloperEnabled, setDeveloperEnabled, firewallStatus, listRules,
     preview, createTransaction, transactionStatus, confirmTransaction,
     rollbackTransaction, getFirewallAudit
   };

@@ -2,7 +2,7 @@
 
 const { systemInfo } = require('../services/system/info');
 
-function registerDeveloperRoutes(app, { wrap, service, getSystemInfo = systemInfo }) {
+function registerDeveloperRoutes(app, { wrap, service, systemServices, getSystemInfo = systemInfo }) {
   app.get('/api/system/info', wrap(async (req, res) => {
     res.json(getSystemInfo());
   }));
@@ -44,6 +44,32 @@ function registerDeveloperRoutes(app, { wrap, service, getSystemInfo = systemInf
   }));
   app.get('/api/developer/firewall/audit', wrap(async (req, res) => {
     res.json({ items: await service.getFirewallAudit() });
+  }));
+
+  app.get('/api/developer/services/status', wrap(async (req, res) => {
+    res.json(await systemServices.status());
+  }));
+  app.get('/api/developer/services', wrap(async (req, res) => {
+    res.json(await systemServices.list(req.query.q || ''));
+  }));
+  app.get('/api/developer/services/:unit/logs', wrap(async (req, res) => {
+    res.json(await systemServices.logs(req.params.unit, Number(req.query.lines) || 100));
+  }));
+  app.get('/api/developer/services/:unit', wrap(async (req, res) => {
+    res.json(await systemServices.detail(req.params.unit));
+  }));
+  app.post('/api/developer/services/:unit/action', wrap(async (req, res) => {
+    const body = req.body || {};
+    res.json(await systemServices.action(req.params.unit, body.action, body.confirmation));
+  }));
+  app.post('/api/developer/services/daemon-reload', wrap(async (req, res) => {
+    res.json(await systemServices.daemonReload());
+  }));
+  app.post('/api/developer/services/custom/preview', wrap(async (req, res) => {
+    res.json(await systemServices.previewCustomUnit(req.body || {}));
+  }));
+  app.post('/api/developer/services/custom', wrap(async (req, res) => {
+    res.status(201).json(await systemServices.createCustomUnit((req.body || {}).previewId));
   }));
 }
 

@@ -6,7 +6,7 @@ const path = require('path');
 const net = require('net');
 const { parseKv } = require('./lib/kv');
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const HOSTNAME = /^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*\.?$/;
 const SCOPES = ['user', 'full'];
 
