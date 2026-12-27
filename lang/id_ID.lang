@@ -636,9 +636,20 @@ settings.wp_delete_q = Hapus wallpaper ini?
 settings.wp_dim = Redup
 settings.wp_disk = Pilih dari disk
 settings.wp_empty = Belum ada wallpaper
-settings.wp_hint = Tahan gambar untuk menghapusnya.
+settings.wp_hint = Tahan wallpaper di Koleksi untuk menghapusnya.
 settings.wp_library = Koleksi
 settings.wp_none = Tanpa wallpaper
+settings.wp_system = Sistem
+settings.wp_galaxy = Galaksi
+settings.wp_aurora = Aurora
+settings.wp_nebula = Nebula
+settings.wp_midnight = Tengah malam
+settings.wp_ocean = Samudra
+settings.wp_sunset = Senja
+settings.wp_desert = Gurun
+settings.wp_glacier = Gletser
+settings.wp_volcano = Vulkanik
+settings.wp_dream = Mimpi
 settings.wp_upload = Unggah dari perangkat
 
 # --- term ---

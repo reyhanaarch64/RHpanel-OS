@@ -352,13 +352,26 @@ SETTINGS_PAGES.wallpaper = {
       stSlider(tr('settings.wp_dim'), 0, 80, 5, w.dim, v => v + '%', v => setSetting('wallpaper.dim', v)),
       stSlider(tr('settings.wp_blur'), 0, 24, 1, w.blur, v => v + ' px', v => setSetting('wallpaper.blur', v))
     );
+    const system = stGroup(tr('settings.wp_system'));
+    const systemGrid = h('div', 'st-thumbs');
+    system.card.append(systemGrid);
     const library = stGroup(tr('settings.wp_library'));
     const grid = h('div', 'st-thumbs');
     library.card.append(grid);
-    body.append(actions, adjust, library);
+    body.append(actions, adjust, system, library);
     const data = await api('GET', '/wallpapers').catch(() => ({ items: [] }));
-    if (!data.items.length) { grid.append(h('div', 'st-note', tr('settings.wp_empty'))); return; }
-    data.items.forEach(async item => {
+    (data.system || []).forEach(item => {
+      const label = tr('settings.' + item.name);
+      const b = h('button', 'st-thumb st-thumb-system' + (item.id === w.id ? ' on' : ''));
+      b.type = 'button';
+      b.setAttribute('aria-label', label);
+      b.append(h('span', 'st-thumb-label', label));
+      wallpaperUrl(item.id).then(url => { if (url) b.style.backgroundImage = 'url("' + url + '")'; });
+      b.onclick = () => { setSetting('wallpaper.id', item.id); renderSettings(); };
+      systemGrid.append(b);
+    });
+    if (!data.items.length) grid.append(h('div', 'st-note', tr('settings.wp_empty')));
+    data.items.forEach(item => {
       const b = h('button', 'st-thumb' + (item.id === w.id ? ' on' : ''));
       b.type = 'button';
       wallpaperUrl(item.id).then(url => { if (url) b.style.backgroundImage = 'url("' + url + '")'; });

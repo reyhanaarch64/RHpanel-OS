@@ -636,9 +636,20 @@ settings.wp_delete_q = Delete this wallpaper?
 settings.wp_dim = Dim
 settings.wp_disk = Choose from disk
 settings.wp_empty = No wallpapers yet
-settings.wp_hint = Press and hold a picture to delete it.
-settings.wp_library = Library
+settings.wp_hint = Press and hold a wallpaper in Collection to delete it.
+settings.wp_library = Collection
 settings.wp_none = No wallpaper
+settings.wp_system = System
+settings.wp_galaxy = Galaxy
+settings.wp_aurora = Aurora
+settings.wp_nebula = Nebula
+settings.wp_midnight = Midnight
+settings.wp_ocean = Ocean
+settings.wp_sunset = Sunset
+settings.wp_desert = Desert
+settings.wp_glacier = Glacier
+settings.wp_volcano = Volcano
+settings.wp_dream = Dream
 settings.wp_upload = Upload from device
 
 # --- term ---

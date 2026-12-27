@@ -4,6 +4,7 @@
 const APP_ID = /^[a-z0-9][a-z0-9._-]{0,62}$/;
 const LANG_ID = /^[a-z]{2,3}_[A-Za-z0-9]{2,8}$/;
 const HEX = /^#[0-9a-fA-F]{6}$/;
+const { isSystemWallpaperId } = require('./system-wallpapers');
 
 const DEFAULT_SETTINGS = Object.freeze({
   theme: 'auto',
@@ -40,7 +41,8 @@ function normalizeSettings(input) {
     iconShape: oneOf(i.iconShape, ['squircle', 'circle', 'square'], D.iconShape),
     language: typeof i.language === 'string' && LANG_ID.test(i.language) ? i.language : D.language,
     wallpaper: {
-      id: typeof wp.id === 'string' && /^[a-f0-9]{16}\.(png|jpg|webp|avif)$/.test(wp.id) ? wp.id : null,
+      id: typeof wp.id === 'string' &&
+        (/^[a-f0-9]{16}\.(png|jpg|webp|avif)$/.test(wp.id) || isSystemWallpaperId(wp.id)) ? wp.id : null,
       dim: int(wp.dim, D.wallpaper.dim, 0, 80),
       blur: int(wp.blur, D.wallpaper.blur, 0, 24),
       parallax: bool(wp.parallax, D.wallpaper.parallax)

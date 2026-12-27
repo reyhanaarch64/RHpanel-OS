@@ -1,11 +1,13 @@
 {
   "name": "rhpanel",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "RHpanel OS: panel VPS pribadi berbasis Node.js dengan launcher ala OS",
   "main": "index.js",
   "license": "MIT",
   "private": true,
-  "engines": { "node": ">=20.19.0" },
+  "engines": {
+    "node": ">=20.19.0"
+  },
   "scripts": {
     "start": "node index.js",
     "test": "node --test --test-concurrency=1",

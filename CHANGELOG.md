@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+- Tambah 10 wallpaper sistem generatif, terpisah dari koleksi wallpaper pengguna.
+- Tambah bahasa Sunda (`su_ID`) untuk antarmuka sistem dan aplikasi bawaan.
+
 ## 0.2.1
 - Perbaiki pengaturan autentikasi pola: dialog konfirmasi sekarang mengirim urutan titik, bukan nilai boolean.
 - Halaman login memakai wallpaper beranda yang diblur.

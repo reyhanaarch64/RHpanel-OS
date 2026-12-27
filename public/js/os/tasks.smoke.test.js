@@ -30,7 +30,7 @@ test('settings: semua halaman render tanpa error, setSetting menerapkan perubaha
  const run=s=>vm.runInContext(s,ctx);
  const calls=[];
  ctx.api=async(m,u,b)=>{calls.push(m+' '+u);
-  if(u.startsWith('/wallpapers')&&m==='GET')return{items:[{id:'abcdef0123456789.webp',size:10,mtime:1}]};
+  if(u.startsWith('/wallpapers')&&m==='GET')return{items:[{id:'abcdef0123456789.webp',size:10,mtime:1}],system:[{id:'system-galaxy',name:'wp_galaxy'}]};
   if(u.startsWith('/apps'))return{apps:[{id:'x',name:'X',version:'1.0.0',quotaMB:100,dataSize:2048,permissions:[],native:{arch:['x64']}}]};
   if(u==='/security')return{bans:[{ip:'1.2.3.4',attempts:2,bannedUntil:0}],audit:[{type:'auth.fail',at:1,ip:'1.2.3.4'}],sessions:{terminals:1},limits:{maxAuthFailures:5,banMinutes:15,trustProxy:0}};
   if(u==='/system')return{version:'0.2.0',hostname:'h',user:{name:'u',uid:1},mode:'user',isFull:false,scope:'/home/u',node:'v20',platform:'linux',arch:'x64',uptime:100000,confPath:null,dataDir:'/d',dataBytes:5,warnings:['w'],editable:['max_terminals'],conf:{max_terminals:8}};

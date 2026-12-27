@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { ensureDir } = require('../lib/store');
+const { SYSTEM_WALLPAPERS, isSystemWallpaperId, renderSystemWallpaper } = require('../lib/system-wallpapers');
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_FILES = 30;
@@ -36,7 +37,10 @@ function registerWallpaperRoutes(app, { wrap, HttpError, guard, dataDir }) {
     return out.sort((a, b) => b.mtime - a.mtime);
   }
 
-  app.get('/api/wallpapers', wrap(async (req, res) => res.json({ items: await list() })));
+  app.get('/api/wallpapers', wrap(async (req, res) => res.json({
+    items: await list(),
+    system: SYSTEM_WALLPAPERS.map(({ id, name }) => ({ id, name }))
+  })));
 
   // sumber: { data: base64 } (upload dari perangkat) atau { path } (gambar di disk, dalam scope panel)
   app.post('/api/wallpapers', wrap(async (req, res) => {
@@ -69,6 +73,10 @@ function registerWallpaperRoutes(app, { wrap, HttpError, guard, dataDir }) {
   }));
 
   app.get('/api/wallpapers/:id', wrap(async (req, res) => {
+    if (isSystemWallpaperId(req.params.id)) {
+      res.set({ 'Content-Type': 'image/svg+xml', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+      return res.send(renderSystemWallpaper(req.params.id));
+    }
     if (!ID_RE.test(req.params.id)) throw new HttpError(404, 'wallpaper tidak ditemukan', 'err.wallpaper_missing');
     const file = path.join(dir, req.params.id);
     const data = await fsp.readFile(file).catch(() => null);
@@ -84,6 +92,10 @@ function registerWallpaperRoutes(app, { wrap, HttpError, guard, dataDir }) {
       id = settings && settings.wallpaper && settings.wallpaper.id;
     } catch (error) {
       if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+    }
+    if (isSystemWallpaperId(id)) {
+      res.set({ 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      return res.send(renderSystemWallpaper(id));
     }
     if (typeof id !== 'string' || !ID_RE.test(id)) return res.status(404).end();
     const data = await fsp.readFile(path.join(dir, id)).catch(error => {
