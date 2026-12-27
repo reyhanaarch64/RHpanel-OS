@@ -37,7 +37,7 @@ test('settings: semua halaman render tanpa error, setSetting menerapkan perubaha
   if(u==='/layout')return{layout:null};
   return{};};
  run(`S.sys={version:'0.2.0'};installEv=null;`);
- for (const page of ['root','appearance','wallpaper','language','home','apps','tools','security','system','developer','firewall','backup','about']) {
+ for (const page of ['root','appearance','wallpaper','language','home','apps','tools','security','system','developer','system-services','system-service','firewall','backup','about']) {
    run(`settingsStack.length=0; pushSettings('${page}')`);
    await new Promise(r=>setTimeout(r,30));
  }
@@ -61,6 +61,28 @@ test('developer options requires seven hostname taps before contacting backend',
    ['GET','/developer/status'],['PUT','/developer/status']
  ]);
  run(`resetDeveloperTaps();`);
+});
+
+test('developer options can be enabled by root with restricted capabilities', async () => {
+ const calls=[];
+ const originalApi=ctx.api, originalRender=ctx.renderSettings;
+ ctx.api=async(m,u,b)=>{
+  calls.push([m,u,b]);
+  return m==='GET'
+   ? {privilege:{status:'restricted_root',euid:0}}
+   : {enabled:true};
+ };
+ ctx.renderSettings=()=>{};
+ try {
+  await vm.runInContext(`activateDeveloperOptions()`,ctx);
+  assert.deepEqual(calls.map(call=>call.slice(0,2)),[
+   ['GET','/developer/status'],['PUT','/developer/status']
+  ]);
+  assert.equal(calls[1][2].enabled,true);
+ } finally {
+  ctx.api=originalApi;
+  ctx.renderSettings=originalRender;
+ }
 });
 
 test('system settings falls back to the existing hostname when system-info endpoint is unavailable', async () => {
@@ -141,6 +163,60 @@ test('dedicated firewall guide explains TCP, UDP, ICMP, ICMPv6, and examples', (
   ])assert.ok(rendered.includes(key),key+' should be visible');
  } finally {
   ctx.h=originalH;
+ }
+});
+
+test('system services page reports unsupported systemd with a localized reason key', async () => {
+ const rendered=[];
+ const translations=[];
+ const originalH=ctx.h, originalApi=ctx.api, originalTr=ctx.tr;
+ ctx.h=(tag,cls,text)=>{if(typeof text==='string')rendered.push(text);return mk()};
+ ctx.tr=(key,params)=>{translations.push([key,params]);return key};
+ ctx.api=async(m,u)=>{
+  if(u==='/developer/services/status')return{available:false,reason:'systemctl_missing'};
+  throw new Error('unexpected API: '+u);
+ };
+ try {
+  await vm.runInContext(`SETTINGS_PAGES['system-services'].render(document.createElement('div'))`,ctx);
+  assert.ok(rendered.includes('settings.system_services_unavailable'));
+  assert.ok(translations.some(([key])=>key==='settings.system_services_reason_systemctl_missing'));
+ } finally {
+  ctx.h=originalH;
+  ctx.api=originalApi;
+  ctx.tr=originalTr;
+ }
+});
+
+test('critical service restart requires typing the exact unit and sends confirmation to the backend', async () => {
+ const rows=[];
+ const calls=[];
+ const originalRow=ctx.stRow, originalApi=ctx.api, originalPrompt=ctx.promptD, originalRender=ctx.renderSettings;
+ const detail={
+  unit:'ssh.service',description:'SSH',state:'active',subState:'running',
+  unitFileState:'enabled',enabled:true,type:'simple',mainPid:12,
+  fragmentPath:'/etc/systemd/system/ssh.service',protected:true,currentUnit:false,
+  dependencies:{requires:[],wants:[],after:[],before:[],conflicts:[],requisite:[],partOf:[]}
+ };
+ ctx.stRow=options=>{rows.push(options);return mk()};
+ ctx.promptD=async()=> 'ssh.service';
+ ctx.api=async(m,u,body)=>{
+  calls.push({m,u,body});
+  if(m==='GET'&&u==='/developer/services/ssh.service')return detail;
+  if(m==='POST')return{action:body.action,service:detail};
+  throw new Error('unexpected API: '+u);
+ };
+ ctx.renderSettings=()=>{};
+ try {
+  await vm.runInContext(`SETTINGS_PAGES['system-service'].render(document.createElement('div'),{unit:'ssh.service'})`,ctx);
+  await rows.find(row=>row.label==='settings.system_service_action_restart').fn();
+  const action=calls.find(call=>call.m==='POST');
+  assert.equal(action.body.action,'restart');
+  assert.equal(action.body.confirmation,'ssh.service');
+ } finally {
+  ctx.stRow=originalRow;
+  ctx.api=originalApi;
+  ctx.promptD=originalPrompt;
+  ctx.renderSettings=originalRender;
  }
 });
 

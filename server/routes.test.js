@@ -54,9 +54,19 @@ test('developer routes expose host info and forward firewall transactions throug
     rollbackTransaction: async id => ({ id, status: 'rolled_back' }),
     getFirewallAudit: async () => [{ result: 'success' }]
   };
+  const systemServices = {
+    status: async () => ({ available: true, systemdVersion: 255 }),
+    list: async query => ({ items: [{ unit: 'demo.service', query }], total: 1 }),
+    detail: async unit => ({ unit }),
+    logs: async (unit, lines) => ({ unit, lines }),
+    action: async (unit, action, confirmation) => ({ unit, action, confirmation }),
+    daemonReload: async () => ({ reloaded: true }),
+    previewCustomUnit: async body => ({ unit: body.name + '.service' }),
+    createCustomUnit: async previewId => ({ created: true, previewId })
+  };
   const app = fakeApp();
   registerDeveloper(app, {
-    wrap, service,
+    wrap, service, systemServices,
     getSystemInfo: () => ({ hostname: 'test-host', privilege: { status: 'non_root' } })
   });
   assert.equal((await app.call('GET', '/api/system/info')).body.hostname, 'test-host');
@@ -72,6 +82,20 @@ test('developer routes expose host info and forward firewall transactions throug
   assert.equal(deleted.body.id, 'x');
   assert.equal(deleted.body.previewId, 'preview-token');
   assert.equal((await app.call('GET', '/api/developer/firewall/audit')).body.items[0].result, 'success');
+  assert.equal((await app.call('GET', '/api/developer/services/status')).body.systemdVersion, 255);
+  assert.equal((await app.call('GET', '/api/developer/services?q=demo')).body.items[0].query, 'demo');
+  assert.equal((await app.call('GET', '/api/developer/services/demo.service')).body.unit, 'demo.service');
+  assert.equal((await app.call('GET', '/api/developer/services/demo.service/logs?lines=25')).body.lines, 25);
+  assert.equal((await app.call('POST', '/api/developer/services/demo.service/action', {
+    body: { action: 'restart', confirmation: 'demo.service' }
+  })).body.action, 'restart');
+  assert.equal((await app.call('POST', '/api/developer/services/daemon-reload')).body.reloaded, true);
+  assert.equal((await app.call('POST', '/api/developer/services/custom/preview', {
+    body: { name: 'hello' }
+  })).body.unit, 'hello.service');
+  assert.equal((await app.call('POST', '/api/developer/services/custom', {
+    body: { previewId: 'abc' }
+  })).status, 201);
 });
 
 test('wallpaper: upload, list, ambil, tolak bukan gambar/svg, hapus', async () => {

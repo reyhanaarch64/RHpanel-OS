@@ -29,6 +29,7 @@ const registerSecurityRoutes = require('./server/routes/security');
 const registerDeveloperRoutes = require('./server/routes/developer');
 const registerAuthRoutes = require('./server/routes/auth');
 const { createFirewallService } = require('./server/services/system/firewall/service');
+const { createSystemServices } = require('./server/services/system/system-services');
 const state = require('./server/state');
 const registerPublicShares = require('./server/routes/public-shares');
 const registerProcessRoutes = require('./server/routes/processes');
@@ -152,7 +153,12 @@ registerPrefsRoutes(app, { wrap, dataDir: config.dataDir });
 registerWallpaperRoutes(app, { wrap, HttpError, guard, dataDir: config.dataDir });
 registerSecurityRoutes(app, { wrap, HttpError, auth, audit, config, state, appRoot: __dirname });
 const developerService = createFirewallService({ dataDir: config.dataDir, panelPort: PORT, HttpError });
-registerDeveloperRoutes(app, { wrap, service: developerService });
+const systemServices = createSystemServices({
+  HttpError,
+  isDeveloperEnabled: () => developerService.isDeveloperEnabled(),
+  audit: event => audit.add('system.service', event)
+});
+registerDeveloperRoutes(app, { wrap, service: developerService, systemServices });
 
 const scriptJobs = registerScriptJobs(app, {
   wrap, HttpError, guard, rand, fs, os, spawn, StringDecoder, terminalSessions, stopAppBackends: apps.stopAll
