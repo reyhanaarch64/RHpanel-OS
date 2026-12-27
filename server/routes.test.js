@@ -89,9 +89,16 @@ test('developer routes expose host info and forward firewall transactions throug
     applySwap: async previewId => ({ previewId, applied: true }),
     rollback: async backupId => ({ backupId, rolledBack: true })
   };
+  const systemRuntimeTasks = {
+    status: () => ({ available: true, user: 'paneluser' }),
+    overview: async () => ({ available: true, runtimes: [] }),
+    cronList: async () => ({ available: true, user: 'paneluser', items: [] }),
+    previewCron: async input => ({ action: input.action, previewId: 'runtime-preview' }),
+    applyCron: async input => ({ updated: true, previewId: input.previewId })
+  };
   const app = fakeApp();
   registerDeveloper(app, {
-    wrap, service, systemServices, systemDiagnostics, systemConfiguration,
+    wrap, service, systemServices, systemDiagnostics, systemConfiguration, systemRuntimeTasks,
     getSystemInfo: () => ({ hostname: 'test-host', privilege: { status: 'non_root' } })
   });
   assert.equal((await app.call('GET', '/api/system/info')).body.hostname, 'test-host');
@@ -162,6 +169,15 @@ test('developer routes expose host info and forward firewall transactions throug
   assert.equal((await app.call('POST', '/api/developer/configuration/rollback', {
     body: { backupId: 'backup' }
   })).body.rolledBack, true);
+  assert.equal((await app.call('GET', '/api/developer/runtime/status')).body.user, 'paneluser');
+  assert.equal((await app.call('GET', '/api/developer/runtime')).body.available, true);
+  assert.equal((await app.call('GET', '/api/developer/runtime/cron')).body.user, 'paneluser');
+  assert.equal((await app.call('POST', '/api/developer/runtime/cron/preview', {
+    body: { action: 'add' }
+  })).body.previewId, 'runtime-preview');
+  assert.equal((await app.call('POST', '/api/developer/runtime/cron/apply', {
+    body: { previewId: 'runtime-preview' }
+  })).body.updated, true);
 });
 
 test('wallpaper: upload, list, ambil, tolak bukan gambar/svg, hapus', async () => {

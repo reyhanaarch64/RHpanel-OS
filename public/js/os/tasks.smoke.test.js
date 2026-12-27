@@ -37,7 +37,7 @@ test('settings: semua halaman render tanpa error, setSetting menerapkan perubaha
   if(u==='/layout')return{layout:null};
   return{};};
  run(`S.sys={version:'0.2.0'};installEv=null;`);
- for (const page of ['root','appearance','wallpaper','language','home','apps','tools','security','system','developer','system-services','system-service','system-diagnostics','firewall','backup','about']) {
+ for (const page of ['root','appearance','wallpaper','language','home','apps','tools','security','system','developer','system-services','system-service','system-diagnostics','system-configuration','runtime-tasks','firewall','backup','about']) {
    run(`settingsStack.length=0; pushSettings('${page}')`);
    await new Promise(r=>setTimeout(r,30));
  }
@@ -46,6 +46,37 @@ test('settings: semua halaman render tanpa error, setSetting menerapkan perubaha
  assert.equal(run(`cfg().fontScale`),1.2);
  run(`renderPublicApp([{name:'a.txt',type:'file',active:true,exists:true,size:3,hits:1,path:'/a.txt',url:'u'}])`);
  assert.ok(calls.some(c=>c==='GET /security'));
+});
+
+test('runtime tasks page renders masked environment values and scheduled tasks', async () => {
+ const rendered=[];
+ const originalH=ctx.h, originalApi=ctx.api;
+ ctx.h=(tag,cls,text)=>{if(typeof text==='string')rendered.push(text);return mk()};
+ ctx.api=async(m,u)=>{
+  assert.equal(m,'GET');
+  assert.equal(u,'/developer/runtime');
+  return {
+   available:true,
+   environment:{items:[{name:'API_TOKEN',value:'[REDACTED]'}],truncated:false},
+   path:{items:[{path:'/usr/bin',directory:true}]},
+   runtimes:[{name:'node',available:true,version:'v22.1.0'}],
+   libraries:{available:true,items:[{name:'libc.so.6',abi:'libc6',path:'/lib/libc.so.6'}]},
+   scheduledTasks:{
+    cron:{available:true,user:'paneluser',items:[{id:'id',schedule:'0 * * * *',command:'echo safe',valid:true}],unparsedCount:0},
+    systemdTimers:{available:true,items:[{unit:'demo.timer',activates:'demo.service',timeInfo:'next in 1h'}]}
+   }
+  };
+ };
+ try {
+  await vm.runInContext(`SETTINGS_PAGES['runtime-tasks'].render(document.createElement('div'))`,ctx);
+  assert.ok(rendered.includes('API_TOKEN=[REDACTED]'));
+  assert.ok(rendered.includes('settings.runtime_cron'));
+  assert.ok(rendered.includes('settings.runtime_tool_node'));
+  assert.ok(rendered.includes('settings.runtime_systemd_timers'));
+ } finally {
+  ctx.h=originalH;
+  ctx.api=originalApi;
+ }
 });
 
 test('developer options requires seven hostname taps before contacting backend', async () => {

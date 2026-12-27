@@ -738,6 +738,9 @@ SETTINGS_PAGES.developer = {
     }), stRow({
       icon: 'tune', color: '#ff9f0a', label: tr('settings.system_configuration'),
       sub: tr('settings.system_configuration_sub'), chevron: true, fn: goto('system-configuration')
+    }), stRow({
+      icon: 'schedule', color: '#30b0c7', label: tr('settings.runtime_tasks'),
+      sub: tr('settings.runtime_tasks_sub'), chevron: true, fn: goto('runtime-tasks')
     }));
     body.append(group, services, stNote(tr('settings.firewall_coexistence')));
   }
@@ -1395,6 +1398,121 @@ SETTINGS_PAGES['system-diagnostics'] = {
   }
 };
 
+SETTINGS_PAGES['runtime-tasks'] = {
+  title: () => tr('settings.runtime_tasks'),
+  async render(body) {
+    const data = await api('GET', '/developer/runtime').catch(() => null);
+    if (!data || !data.available) {
+      const reason = data
+        ? tr('settings.runtime_reason_' + data.reason)
+        : tr('settings.runtime_load_failed');
+      body.append(stNote(tr('settings.runtime_unavailable', { reason })));
+      return;
+    }
+
+    function output(text) {
+      const element = h('pre', 'st-note', text || '');
+      element.style.maxHeight = '35dvh';
+      element.style.overflow = 'auto';
+      element.style.whiteSpace = 'pre-wrap';
+      element.style.wordBreak = 'break-word';
+      element.style.fontFamily = 'var(--mono)';
+      return element;
+    }
+
+    const environment = stGroup(tr('settings.runtime_environment'));
+    environment.card.append(stNote(tr('settings.runtime_environment_note')));
+    const envItems = data.environment && Array.isArray(data.environment.items) ? data.environment.items : [];
+    if (envItems.length) {
+      environment.card.append(output(envItems.map(item => item.name + '=' + item.value).join('\n')));
+    } else environment.card.append(stNote(tr('settings.runtime_environment_empty')));
+    if (data.environment && data.environment.truncated) {
+      environment.card.append(stNote(tr('settings.runtime_limited', { count: envItems.length })));
+    }
+
+    const searchPath = stGroup(tr('settings.runtime_path'));
+    const pathItems = data.path && Array.isArray(data.path.items) ? data.path.items : [];
+    if (pathItems.length) {
+      searchPath.card.append(output(pathItems.map(item =>
+        item.path + (item.directory ? '' : ' · ' + tr('settings.runtime_path_missing'))
+      ).join('\n')));
+    } else searchPath.card.append(stNote(tr('settings.runtime_path_empty')));
+    if (data.path && data.path.total > pathItems.length) {
+      searchPath.card.append(stNote(tr('settings.runtime_limited', { count: pathItems.length })));
+    }
+
+    const runtimes = stGroup(tr('settings.runtime_inventory'));
+    (data.runtimes || []).forEach(item => {
+      runtimes.card.append(stRow({
+        label: tr('settings.runtime_tool_' + item.name),
+        value: item.available ? tr('settings.runtime_available') : tr('settings.runtime_missing'),
+        sub: item.available ? item.version : tr('settings.runtime_reason_' + (item.reason || 'probe_failed'))
+      }));
+    });
+
+    const libraries = stGroup(tr('settings.runtime_libraries'));
+    if (!data.libraries || !data.libraries.available) {
+      libraries.card.append(stNote(tr('settings.runtime_libraries_unavailable', {
+        reason: tr('settings.runtime_reason_' + ((data.libraries && data.libraries.reason) || 'source_unavailable'))
+      })));
+    } else if (!data.libraries.items.length) {
+      libraries.card.append(stNote(tr('settings.runtime_libraries_empty')));
+    } else {
+      libraries.card.append(output(data.libraries.items.slice(0, 100).map(item =>
+        `${item.name} (${item.abi}) -> ${item.path}`
+      ).join('\n')));
+      if (data.libraries.items.length > 100 || data.libraries.truncated) {
+        libraries.card.append(stNote(tr('settings.runtime_limited', { count: 100 })));
+      }
+    }
+
+    const scheduled = data.scheduledTasks || {};
+    const cron = scheduled.cron;
+    const cronGroup = stGroup(tr('settings.runtime_cron'));
+    if (!cron || !cron.available) {
+      cronGroup.card.append(stNote(tr('settings.runtime_cron_unavailable', {
+        reason: tr('settings.runtime_reason_' + ((cron && cron.reason) || 'crontab_missing'))
+      })));
+    } else {
+      cronGroup.card.append(stNote(tr('settings.runtime_cron_scope', { user: cron.user })));
+      cronGroup.card.append(stRow({
+        icon: 'add', label: tr('settings.runtime_cron_add'),
+        fn: () => editRuntimeCronJob(null)
+      }));
+      if (!cron.items.length) cronGroup.card.append(stNote(tr('settings.runtime_cron_empty')));
+      cron.items.forEach(item => cronGroup.card.append(stRow({
+        icon: 'schedule',
+        label: item.schedule + ' · ' + item.user,
+        sub: item.command,
+        value: item.valid ? '' : tr('settings.runtime_cron_invalid_existing'),
+        chevron: true,
+        fn: () => chooseRuntimeCronAction(item)
+      })));
+      if (cron.unparsedCount) {
+        cronGroup.card.append(stNote(tr('settings.runtime_cron_unparsed', { count: cron.unparsedCount })));
+      }
+    }
+
+    const timers = scheduled.systemdTimers;
+    const timerGroup = stGroup(tr('settings.runtime_systemd_timers'));
+    if (!timers || !timers.available) {
+      timerGroup.card.append(stNote(tr('settings.runtime_systemd_unavailable', {
+        reason: tr('settings.runtime_reason_' + ((timers && timers.reason) || 'systemd_unavailable'))
+      })));
+    } else if (!timers.items.length) {
+      timerGroup.card.append(stNote(tr('settings.runtime_systemd_empty')));
+    } else {
+      timers.items.forEach(item => timerGroup.card.append(stRow({
+        label: item.unit, value: item.activates, sub: item.timeInfo
+      })));
+      if (timers.truncated) {
+        timerGroup.card.append(stNote(tr('settings.runtime_limited', { count: timers.items.length })));
+      }
+    }
+    body.append(environment, searchPath, runtimes, libraries, cronGroup, timerGroup);
+  }
+};
+
 SETTINGS_PAGES.firewall = {
   title: () => tr('settings.firewall'),
   async render(body, params) {
@@ -1550,6 +1668,80 @@ async function createNodeSystemService(defaultNodePath) {
     toast(tr('settings.system_service_created', { unit: result.unit }));
     pushSettings('system-service', { unit: result.unit });
   }
+}
+
+function runtimeCronSummary(preview) {
+  const lines = [tr('settings.runtime_cron_user', { user: preview.user })];
+  if (preview.before) lines.push(tr('settings.runtime_cron_before', {
+    schedule: preview.before.schedule, command: preview.before.command
+  }));
+  if (preview.after) lines.push(tr('settings.runtime_cron_after', {
+    schedule: preview.after.schedule, command: preview.after.command
+  }));
+  if (preview.unparsedCount) lines.push(tr('settings.runtime_cron_unparsed', { count: preview.unparsedCount }));
+  return lines.join('\n\n');
+}
+
+async function confirmRuntimeCronPreview(preview) {
+  if (!await confirmD(
+    tr('settings.runtime_cron_preview'),
+    runtimeCronSummary(preview),
+    tr('common.lanjut'), true
+  )) return;
+  const confirmation = await promptD(
+    tr('settings.runtime_cron_confirm_title'),
+    tr('settings.runtime_cron_confirm_prompt', { user: preview.user }),
+    '', tr('common.simpan')
+  );
+  if (confirmation !== preview.user) {
+    toast(tr('settings.runtime_cron_confirmation_mismatch'));
+    return;
+  }
+  const result = await run(() => api('POST', '/developer/runtime/cron/apply', {
+    previewId: preview.previewId, confirmation
+  }));
+  if (result) {
+    toast(tr('settings.runtime_cron_applied'));
+    renderSettings();
+  }
+}
+
+async function editRuntimeCronJob(current) {
+  const schedule = await promptD(
+    tr('settings.runtime_cron_schedule'),
+    tr('settings.runtime_cron_schedule_hint'),
+    current ? current.schedule : '0 * * * *',
+    tr('common.lanjut'), false, { maxLength: 256 }
+  );
+  if (schedule === null) return;
+  const command = await promptD(
+    tr('settings.runtime_cron_command'),
+    current ? tr('settings.runtime_cron_edit_command_hint') : tr('settings.runtime_cron_command_hint'),
+    '', tr('common.lanjut'), false, { maxLength: 4096 }
+  );
+  if (command === null) return;
+  const preview = await run(() => api('POST', '/developer/runtime/cron/preview', {
+    action: current ? 'edit' : 'add',
+    ...(current ? { id: current.id } : {}),
+    schedule, command
+  }));
+  if (preview) await confirmRuntimeCronPreview(preview);
+}
+
+async function deleteRuntimeCronJob(job) {
+  const preview = await run(() => api('POST', '/developer/runtime/cron/preview', {
+    action: 'delete', id: job.id
+  }));
+  if (preview) await confirmRuntimeCronPreview(preview);
+}
+
+async function chooseRuntimeCronAction(job) {
+  const action = await chooseDialog(tr('settings.runtime_cron'), [
+    [tr('settings.runtime_cron_edit'), 'edit'],
+    [tr('settings.runtime_cron_delete'), 'delete']
+  ]);
+  if (action === 'edit') await editRuntimeCronJob(job);
+  else if (action === 'delete') await deleteRuntimeCronJob(job);
 }
 
 async function editFirewallRule(direction, current) {

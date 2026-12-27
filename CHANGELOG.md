@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0
+- Tambah Runtime & Scheduled Tasks untuk memeriksa environment yang telah disamarkan, PATH, runtime/compiler, shared libraries, serta cron dan systemd timers.
+- Tambah pengelolaan crontab pengguna RHpanel dengan validasi ekspresi/perintah, preview, konfirmasi pemilik, pemeriksaan perubahan stale, dan audit tanpa menyimpan isi command.
+
 ## 0.7.1
 - Perbaiki dan lengkapi terjemahan Basa Sunda, terutama untuk Opsi Pengembang, firewall, layanan sistem, diagnostik, dan konfigurasi sistem.
 

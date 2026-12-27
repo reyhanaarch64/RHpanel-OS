@@ -143,7 +143,7 @@ Jangan mencampur chain `input`, `output`, dan `forward` dalam label UI.
 | 2 | System Services | Menyusul | Selesai |
 | 3 | System Diagnostics & Monitoring | Menyusul | Selesai |
 | 4 | Kernel & System Configuration | Menyusul | Selesai |
-| 5 | Environment, Runtime & Scheduled Tasks | Menyusul | Belum dikerjakan |
+| 5 | Environment, Runtime & Scheduled Tasks | Menyusul | Selesai |
 | 6 | Filesystem, Users & Permissions | Menyusul | Belum dikerjakan |
 | 7 | Advanced Controls & Hardening | Opsional/bertahap | Belum dikerjakan |
 
@@ -152,6 +152,8 @@ Status diperbarui 27 Desember 2026. Fase 2 lulus 95 test; validasi pada host sys
 Fase 3 lulus dalam suite 102 test. Validasi host dilakukan read-only untuk snapshot CPU, memory/swap, load, disk/inode dan I/O, network, listening ports, failed services, serta log kernel/boot/event. Snapshot polling 15 detik; tidak ada service atau konfigurasi host yang diubah.
 
 Fase 4 lulus dalam suite 111 test. Validasi host read-only berhasil untuk kernel, allowlist sysctl, process limits, swap, modul kernel, hostname, dan timezone/sinkronisasi. Test perubahan memakai fixture/mock; tidak ada konfigurasi host yang diubah saat validasi.
+
+Fase 5 lulus dalam suite 118 test. Inspector menampilkan environment dengan redaksi secret, PATH, inventory runtime/compiler dan shared libraries, crontab pengguna RHpanel, serta systemd timers. Test mutasi cron memakai mock untuk validasi, preview, konfirmasi pemilik, stale check, dan audit; tidak ada crontab host yang diubah.
 
 **Instruksi prioritas:** fase 0 dan fase 1 merupakan satu deliverable awal. Fase 2 dan seterusnya tidak boleh menghambat penyelesaian fase 1.
 
