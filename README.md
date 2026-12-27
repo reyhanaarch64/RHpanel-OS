@@ -11,7 +11,7 @@ Dibuat untuk dipakai sendiri. Panel ini memberi akses shell ke server, jadi perl
 - **Processes** dan **Packages** (apt/dpkg).
 - **Homescreen**: halaman, dock, folder, app drawer. Tahan ikon lalu geser untuk memindahkan, taruh di atas ikon lain untuk membuat folder, tarik ke tepi untuk pindah halaman.
 - **Recent ala Android**: aplikasi `.rpk` tetap hidup di background (tanpa restart saat dibuka lagi) sampai kartunya di-swipe atau melewati batas jumlah instance.
-- **Pengaturan**: tema, warna aksen, wallpaper (upload atau dari disk server), bahasa, kolom/dock, keamanan (ganti token, kunci otomatis, IP terblokir, log), info sistem, ekspor/impor pengaturan.
+- **Pengaturan**: tema, warna aksen, wallpaper (upload atau dari disk server), bahasa, kolom/dock, keamanan (token, pola 3×3, PIN 6–12 digit, kunci otomatis, IP terblokir, log), info sistem, ekspor/impor pengaturan.
 - **Offline penuh**: semua library frontend (xterm, CodeMirror, marked, dayjs, font) disalin ke `public/vendor`, tidak ada request ke CDN.
 - **Bahasa**: Indonesia dan English untuk antarmuka sistem dan app bawaan. Bahasa lain bisa ditambah tanpa mengubah kode.
 
@@ -153,7 +153,10 @@ addEventListener('rhpanel:resume', ...);             // app dipakai lagi (RHpane
 
 ## Keamanan
 
-- Token dibandingkan lewat hash dengan `timingSafeEqual`. Setelah `max_auth_failures` kegagalan, IP diblokir `auth_ban_minutes` menit. Daftar blokir ada di memori (hilang saat restart) dan bisa dicabut dari Pengaturan > Keamanan.
+- Metode login default memakai token plaintext di `token_file` supaya mudah diganti lewat shell. Mode pola/PIN menyimpan salt dan hash `scrypt` di `<data_dir>/auth.json` (folder `0700`, file `0600`); hanya satu metode aktif. Keduanya tetap dilindungi rate limit.
+- Login web memakai session cookie `HttpOnly`, `Secure`, `SameSite=Strict` yang kedaluwarsa setelah 12 jam; credential login tidak disimpan di `localStorage`. Wallpaper yang dipilih untuk beranda juga tampil blur di halaman login dan karena itu dapat dilihat tanpa login.
+- Jika pola/PIN terlupa, jalankan `npm run auth:recover` sebagai user OS yang menjalankan panel untuk kembali ke token di `token_file`. Tambahkan `-- --new-token` untuk mengganti token yang terlupa, lalu restart proses panel, misalnya `pm2 restart rhpanel`.
+- Setelah `max_auth_failures` kegagalan, IP diblokir `auth_ban_minutes` menit. Daftar blokir ada di memori (hilang saat restart) dan bisa dicabut dari Pengaturan > Keamanan.
 - CSP: `script-src 'self'` tanpa CDN. Ganti token dari Pengaturan menulis ulang `token_file` dan membuat sesi lain tidak valid.
 - Pengaturan > Sistem hanya mengizinkan mengubah limit di whitelist. `bind`, `port`, dan `scope` hanya bisa diubah lewat file.
 - Jalankan panel sebagai user biasa kecuali memang butuh `scope = full`.

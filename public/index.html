@@ -33,15 +33,20 @@
 <div id="bar" class="loadbar hidden"></div>
 
 <section id="login">
-  <div class="lg-ico"><span class="ms">dns</span></div>
-  <div class="lg-title" id="lgTitle"></div>
-  <div class="lg-sub" data-i18n="ui.masukkan_token_masuk">Masukkan token untuk masuk</div>
-  <div class="lg-field">
-    <input id="lgToken" type="password" placeholder="Token" data-i18n-placeholder="ui.token" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false">
-    <button id="lgEye" class="nbtn" type="button"><span class="ms">visibility</span></button>
+  <div id="lgWallpaper" class="lg-wallpaper"></div>
+  <div class="lg-overlay"></div>
+  <div class="lg-card">
+    <div class="lg-ico"><span class="ms">dns</span></div>
+    <div class="lg-title" id="lgTitle"></div>
+    <div class="lg-sub" id="lgSub"></div>
+    <div class="lg-field" id="lgSecretField">
+      <input id="lgToken" type="password" placeholder="Token" data-i18n-placeholder="ui.token" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" disabled>
+      <button id="lgEye" class="nbtn" type="button"><span class="ms">visibility</span></button>
+    </div>
+    <div id="lgPatternHost" class="lg-pattern-host hidden"></div>
+    <button id="lgBtn" class="btn" type="button" data-i18n="ui.masuk" disabled>Masuk</button>
+    <div id="lgErr" class="lg-err"></div>
   </div>
-  <button id="lgBtn" class="btn" type="button" data-i18n="ui.masuk">Masuk</button>
-  <div id="lgErr" class="lg-err"></div>
 </section>
 
 <main id="app" class="hidden">

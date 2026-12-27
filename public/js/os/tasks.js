@@ -138,13 +138,13 @@ document.addEventListener('visibilitychange', () => {
 // tekanan memori: cek berkala, evict instance LRU bila perlu
 setInterval(() => { if (taskInstances.size > 1) enforceLiveLimit(activeCustomApp && activeCustomApp.id); }, 30000);
 
-// icon app (PNG) diambil dengan Authorization lalu dijadikan blob: URL; cache per versi icon
+// icon app diambil dengan session cookie lalu dijadikan blob: URL; cache per versi icon
 const iconBlobCache = new Map();
 function hydrateAppIcon(img, app) {
   const cacheKey = app.id + '@' + (app.iconVersion || '');
   const cached = iconBlobCache.get(cacheKey);
   if (cached) { cached.then(url => { if (url) img.src = url; }); return; }
-  const promise = fetch(app.iconUrl, { headers: { Authorization: 'Bearer ' + S.token } })
+  const promise = fetch(app.iconUrl, { credentials: 'same-origin' })
     .then(response => (response.ok ? response.blob() : null))
     .then(blob => (blob ? URL.createObjectURL(blob) : null))
     .catch(() => null);

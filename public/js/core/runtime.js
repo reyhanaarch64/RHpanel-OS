@@ -22,7 +22,7 @@ const LS = {
 };
 
 const S = {
-  token: LS.get('vpsacc_token', ''), path: '', parent: null, scope: '/', home: '/', items: [],
+  session: '', path: '', parent: null, scope: '/', home: '/', items: [],
   sel: new Set(), selecting: false, clip: null, view: 'files', sort: LS.get('vpsacc_sort', 'name'),
   hidden: LS.get('vpsacc_hidden', '0') === '1', shown: 300, flash: null, sys: null
 };
@@ -121,7 +121,7 @@ async function run(fn) {
 
 async function api(method, url, body, o) {
   o = o || {};
-  const opt = { method, headers: { Authorization: 'Bearer ' + S.token }, signal: o.signal };
+  const opt = { method, headers: {}, credentials: 'same-origin', signal: o.signal };
   if (body !== undefined) {
     opt.headers['Content-Type'] = 'application/json';
     opt.body = JSON.stringify(body);
@@ -221,6 +221,9 @@ function dialog(o) {
     if (o.input) {
       inp = h('input', 'dlg-input');
       inp.value = o.value || '';
+      inp.type = o.inputType || 'text';
+      if (o.inputMode) inp.inputMode = o.inputMode;
+      if (o.maxLength) inp.maxLength = o.maxLength;
       inp.placeholder = o.placeholder || '';
       inp.autocapitalize = 'off';
       inp.autocomplete = 'off';
@@ -229,7 +232,7 @@ function dialog(o) {
     }
     if (o.extra) body.append(o.extra);
     const btns = h('div', 'dlg-btns' + (o.col ? ' col' : ''));
-    const finish = v => { result = v; closeOv(); };
+    const finish = v => { result = v === OK ? (o.getValue ? o.getValue(inp) : (inp ? inp.value : true)) : v; closeOv(); };
     (o.buttons || []).forEach(b => {
       const bt = h('button', 'dlg-btn' + (b.cls ? ' ' + b.cls : ''), b.label);
       bt.type = 'button';
@@ -256,8 +259,8 @@ const confirmD = (title, msg, okLabel, danger) => dialog({
   title, msg, cancelVal: false,
   buttons: [{ label: tr('common.batal'), val: false }, { label: okLabel || tr('common.ya'), val: OK, cls: 'b' + (danger ? ' red' : '') }]
 });
-const promptD = (title, msg, value, okLabel, selectBase) => dialog({
-  title, msg, input: true, value, selectBase, cancelVal: null,
+const promptD = (title, msg, value, okLabel, selectBase, inputOptions) => dialog({
+  title, msg, input: true, value, selectBase, ...(inputOptions || {}), cancelVal: null,
   buttons: [{ label: tr('common.batal'), val: null }, { label: okLabel || tr('common.simpan'), val: OK, cls: 'b' }]
 });
 

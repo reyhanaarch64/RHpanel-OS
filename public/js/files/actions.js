@@ -495,7 +495,6 @@ async function startUpload(files) {
   const xhr = new XMLHttpRequest();
   const ui = progressDialog(tr('files.uploading', { n: files.length }), () => xhr.abort());
   xhr.open('POST', '/api/upload?path=' + enc(S.path) + (overwrite ? '&overwrite=1' : ''));
-  xhr.setRequestHeader('Authorization', 'Bearer ' + S.token);
   xhr.upload.onprogress = e => { if (e.lengthComputable) ui.set(e.loaded / e.total); };
   xhr.onload = () => {
     ui.close();

@@ -2,6 +2,8 @@
 
 // Bootstrap runs after the categorized classic-script modules have initialized.
 async function boot() {
+  const legacyToken = LS.get('vpsacc_token', '');
+  LS.del('vpsacc_token');
   await I18N.init();
   I18N.onChange(() => { try { if (window.dayjs) window.dayjs.locale(I18N.current().split('_')[0]); } catch (e) { /* abaikan */ } renderLauncher(); renderRecentApps(); });
   const fr = () => document.documentElement.classList.add('fr');
@@ -21,15 +23,23 @@ async function boot() {
   wire();
   initRHpanelOS();
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('/sw.js').catch(() => {});
-  if (!S.token) { showLogin(); return; }
   api('GET', '/ping', undefined, { quiet: true }).then(d => {
+    S.session = 'active';
     S.sys = d;
     S.scope = d.scope;
     S.home = d.home || d.scope;
     showApp();
     startAt(hashDec() || S.scope);
     loadInstalledOSApps();
-  }).catch(e => showLogin(e.status === 401 ? tr('auth.session_expired') : e.message));
+  }).catch(async e => {
+    await initLoginScreen();
+    if (legacyToken && LOGIN_METHOD === 'token') {
+      $('#lgToken').value = legacyToken;
+      await doLogin(legacyToken);
+      return;
+    }
+    showLogin(e.status === 401 ? tr('auth.session_expired') : e.message);
+  });
 }
 
 boot().catch(e => console.error('[boot]', e));

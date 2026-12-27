@@ -1,6 +1,7 @@
 node_modules/
 panel.conf
 token.txt
+auth.json
 public_file.json
 *.log
 .test-tmp/

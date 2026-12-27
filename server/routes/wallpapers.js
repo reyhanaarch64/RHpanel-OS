@@ -22,6 +22,7 @@ function sniffImage(buf) {
 
 function registerWallpaperRoutes(app, { wrap, HttpError, guard, dataDir }) {
   const dir = path.join(dataDir, 'wallpapers');
+  const settingsFile = path.join(dataDir, 'settings.json');
   const fsp = fs.promises;
 
   async function list() {
@@ -73,6 +74,24 @@ function registerWallpaperRoutes(app, { wrap, HttpError, guard, dataDir }) {
     const data = await fsp.readFile(file).catch(() => null);
     if (!data) throw new HttpError(404, 'wallpaper tidak ditemukan', 'err.wallpaper_missing');
     res.set({ 'Content-Type': TYPES[req.params.id.split('.')[1]], 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
+    res.send(data);
+  }));
+
+  app.get('/login-wallpaper', wrap(async (req, res) => {
+    let id = null;
+    try {
+      const settings = JSON.parse(await fsp.readFile(settingsFile, 'utf8'));
+      id = settings && settings.wallpaper && settings.wallpaper.id;
+    } catch (error) {
+      if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+    }
+    if (typeof id !== 'string' || !ID_RE.test(id)) return res.status(404).end();
+    const data = await fsp.readFile(path.join(dir, id)).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (!data) return res.status(404).end();
+    res.set({ 'Content-Type': TYPES[id.split('.')[1]], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
     res.send(data);
   }));
 

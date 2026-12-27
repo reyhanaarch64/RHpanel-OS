@@ -1,6 +1,6 @@
 // service worker: precache aset /vendor dan shell UI supaya panel bisa dibuka offline.
 // API (/api, /ws, /app-content) tidak pernah di-cache.
-const CACHE = 'rhpanel-shell-v1';
+const CACHE = 'rhpanel-shell-v2';
 const SHELL = ['/', '/css/core/fonts.css'];
 
 self.addEventListener('install', event => {

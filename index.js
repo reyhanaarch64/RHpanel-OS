@@ -19,12 +19,14 @@ const { HttpError, describeErr, errorBody, sendError, wrap } = require('./server
 const { createFilesystem } = require('./server/lib/filesystem');
 const { normIp } = require('./server/lib/network');
 const { createAuth } = require('./server/middleware/auth');
+const { CredentialStore } = require('./server/lib/credentials');
 const { createAudit } = require('./server/lib/audit');
 const { ensureDir } = require('./server/lib/store');
 const registerPrefsRoutes = require('./server/routes/prefs');
 const registerWallpaperRoutes = require('./server/routes/wallpapers');
 const registerLangRoutes = require('./server/routes/lang');
 const registerSecurityRoutes = require('./server/routes/security');
+const registerAuthRoutes = require('./server/routes/auth');
 const state = require('./server/state');
 const registerPublicShares = require('./server/routes/public-shares');
 const registerProcessRoutes = require('./server/routes/processes');
@@ -53,6 +55,7 @@ if (TOKEN.length < 8) {
   process.exit(1);
 }
 fs.mkdirSync(config.dataDir, { recursive: true, mode: 0o700 });
+const credentials = new CredentialStore(path.join(config.dataDir, 'auth.json'));
 const filesystem = createFilesystem({ scope: SCOPE, block: BLOCK, fs, path, crypto, HttpError, describeErr });
 const {
   inBlock, guard, asList, lstatOrNull, exists,
@@ -60,7 +63,7 @@ const {
 } = filesystem;
 const audit = createAudit();
 const auth = createAuth(TOKEN, {
-  crypto, maxFail: MAX_FAIL, banMs: BAN_MS,
+  crypto, maxFail: MAX_FAIL, banMs: BAN_MS, credentials,
   ipOf: req => normIp(config.trustProxy ? req.ip : req.socket.remoteAddress) || 'x',
   onEvent: (type, detail) => audit.add(type, detail)
 });
@@ -107,6 +110,7 @@ app.get('/manifest.webmanifest', (req, res) => {
   }));
 });
 registerLangRoutes(app, { wrap, HttpError, appRoot: __dirname, userLangDir: path.join(config.user.home, '.config', 'rhpanel', 'lang') });
+registerAuthRoutes(app, { wrap, auth, audit, jsonParser: express.json({ limit: '4kb' }) });
 // Semua request API diautentikasi sebelum body parser maupun static fallback.
 app.use('/api', auth);
 app.use('/api', express.json({ limit: '25mb' }));

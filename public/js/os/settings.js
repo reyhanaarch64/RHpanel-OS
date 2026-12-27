@@ -54,7 +54,7 @@ function applySettings() {
 function bumpLock() {
   clearTimeout(lockTimer);
   const minutes = cfg().security.autoLockMinutes;
-  if (!minutes || typeof S === 'undefined' || !S.token) return;
+  if (!minutes || typeof S === 'undefined' || !S.session) return;
   lockTimer = setTimeout(() => doLogout(tr('settings.locked')), minutes * 60000);
 }
 ['pointerdown', 'keydown'].forEach(type => document.addEventListener(type, bumpLock, { passive: true, capture: true }));
@@ -63,7 +63,7 @@ function bumpLock() {
 const wallpaperCache = new Map();
 function wallpaperUrl(id) {
   if (!wallpaperCache.has(id)) {
-    wallpaperCache.set(id, fetch('/api/wallpapers/' + id, { headers: { Authorization: 'Bearer ' + S.token } })
+    wallpaperCache.set(id, fetch('/api/wallpapers/' + id, { credentials: 'same-origin' })
       .then(response => (response.ok ? response.blob() : null))
       .then(blob => (blob ? URL.createObjectURL(blob) : null))
       .catch(() => null));
@@ -75,7 +75,7 @@ async function applyWallpaper() {
   const dim = $('#osWallpaperDim');
   if (!layer || !dim) return;
   const w = cfg().wallpaper;
-  if (!w.id || !S.token) { layer.style.backgroundImage = ''; layer.classList.remove('on'); dim.style.opacity = '0'; return; }
+  if (!w.id || !S.session) { layer.style.backgroundImage = ''; layer.classList.remove('on'); dim.style.opacity = '0'; return; }
   const url = await wallpaperUrl(w.id);
   if (!url) { layer.classList.remove('on'); return; }
   layer.style.backgroundImage = 'url("' + url + '")';
@@ -484,7 +484,6 @@ SETTINGS_PAGES.security = {
     const lockOpts = [0, 1, 5, 15, 30, 60, 120];
     const cur = cfg().security.autoLockMinutes;
     g.card.append(
-      stRow({ icon: 'key', color: '#ff9f0a', label: tr('settings.change_token'), chevron: true, fn: changeToken }),
       stRow({
         icon: 'lock_clock', color: '#5e5ce6', label: tr('settings.auto_lock'), sub: tr('settings.auto_lock_sub'),
         value: cur ? tr('settings.minutes', { n: cur }) : tr('settings.off'), chevron: true,
@@ -497,6 +496,16 @@ SETTINGS_PAGES.security = {
     body.append(g);
     const info = await api('GET', '/security').catch(() => null);
     if (!info) return;
+    const authMode = ['token', 'pattern', 'pin'].includes(info.authMode) ? info.authMode : 'token';
+    const method = stGroup(tr('settings.login_method'));
+    method.card.append(stRow({
+      icon: 'lock', color: '#30d158', label: tr('settings.login_method'),
+      value: tr('auth.method_' + authMode), chevron: true, fn: changeAuthMethod
+    }), stNote(tr('settings.auth_weak_note')));
+    if (authMode === 'token') method.card.append(stRow({
+      icon: 'key', color: '#ff9f0a', label: tr('settings.change_token'), chevron: true, fn: changeToken
+    }));
+    body.append(method);
     const lim = stGroup(tr('settings.limits'));
     lim.card.append(
       stRow({ label: tr('settings.max_failures'), value: info.limits.maxAuthFailures }),
@@ -519,17 +528,54 @@ SETTINGS_PAGES.security = {
     body.append(lim, bans, audit);
   }
 };
+async function changeAuthMethod() {
+  const info = await api('GET', '/security').catch(() => null);
+  if (!info) return;
+  const currentMethod = ['token', 'pattern', 'pin'].includes(info.authMode) ? info.authMode : 'token';
+  const method = await dialog({
+    title: tr('settings.login_method'),
+    cancelVal: null,
+    buttons: [
+      { label: tr('auth.method_token'), val: 'token' },
+      { label: tr('auth.method_pattern'), val: 'pattern' },
+      { label: tr('auth.method_pin'), val: 'pin' },
+      { label: tr('common.batal'), val: null }
+    ]
+  });
+  if (!method || method === currentMethod) return;
+
+  const current = await credentialPrompt(currentMethod, tr('settings.verify_current'), tr('auth.prompt_' + currentMethod));
+  if (current === null) return;
+  let credential;
+  if (method === 'token') {
+    credential = await promptD(tr('settings.token_new'), tr('settings.token_new_hint'), '', tr('common.lanjut'), false, { inputType: 'password', maxLength: 256 });
+    if (credential === null) return;
+    if (credential.length < 12 || credential.length > 256 || /\s/.test(credential)) { toast(tr('settings.token_weak'), 'err'); return; }
+    const again = await promptD(tr('settings.token_again'), tr('settings.token_new_hint'), '', tr('common.simpan'), false, { inputType: 'password', maxLength: 256 });
+    if (again !== credential) { toast(tr('settings.token_mismatch'), 'err'); return; }
+  } else {
+    credential = await credentialPrompt(method, tr('settings.login_method'), tr('auth.setup_' + method));
+    if (credential === null) return;
+    const valid = method === 'pin' ? /^\d{6,12}$/.test(credential) : /^[1-9]{5,9}$/.test(credential) && new Set(credential).size === credential.length;
+    if (!valid) { toast(tr('settings.auth_credential_invalid'), 'err'); return; }
+    const again = await credentialPrompt(method, tr('settings.verify_new'), tr('auth.setup_' + method));
+    if (again !== credential) { toast(tr('settings.auth_mismatch'), 'err'); return; }
+  }
+  const result = await run(() => api('POST', '/security/auth-method', { current, method, credential }));
+  if (result) {
+    renderSettings();
+    toast(tr('settings.auth_method_changed', { method: tr('auth.method_' + method) }));
+  }
+}
 async function changeToken() {
-  const current = await promptD(tr('settings.change_token'), tr('settings.token_current'), '', tr('common.lanjut'));
+  const current = await promptD(tr('settings.change_token'), tr('settings.token_current'), '', tr('common.lanjut'), false, { inputType: 'password', maxLength: 256 });
   if (!current) return;
-  const next = await promptD(tr('settings.change_token'), tr('settings.token_new'), '', tr('common.lanjut'));
+  const next = await promptD(tr('settings.change_token'), tr('settings.token_new'), '', tr('common.lanjut'), false, { inputType: 'password', maxLength: 256 });
   if (!next) return;
-  const again = await promptD(tr('settings.change_token'), tr('settings.token_again'), '', tr('common.simpan'));
+  const again = await promptD(tr('settings.change_token'), tr('settings.token_again'), '', tr('common.simpan'), false, { inputType: 'password', maxLength: 256 });
   if (again !== next) { toast(tr('settings.token_mismatch'), 'err'); return; }
   const result = await run(() => api('POST', '/security/token', { current: current.trim(), next: next.trim() }));
   if (!result) return;
-  S.token = next.trim();
-  LS.set('vpsacc_token', S.token);
   toast(tr('settings.token_changed'));
 }
 
