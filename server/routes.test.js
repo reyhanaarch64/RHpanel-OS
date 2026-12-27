@@ -68,9 +68,14 @@ test('developer routes expose host info and forward firewall transactions throug
     previewCustomUnit: async body => ({ unit: body.name + '.service' }),
     createCustomUnit: async previewId => ({ created: true, previewId })
   };
+  const systemDiagnostics = {
+    status: async () => ({ available: true }),
+    overview: async () => ({ available: true, mode: 'snapshot' }),
+    logs: async (source, lines) => ({ source, lines })
+  };
   const app = fakeApp();
   registerDeveloper(app, {
-    wrap, service, systemServices,
+    wrap, service, systemServices, systemDiagnostics,
     getSystemInfo: () => ({ hostname: 'test-host', privilege: { status: 'non_root' } })
   });
   assert.equal((await app.call('GET', '/api/system/info')).body.hostname, 'test-host');
@@ -100,6 +105,11 @@ test('developer routes expose host info and forward firewall transactions throug
   assert.equal((await app.call('POST', '/api/developer/services/custom', {
     body: { previewId: 'abc' }
   })).status, 201);
+  assert.equal((await app.call('GET', '/api/developer/diagnostics/status')).body.available, true);
+  assert.equal((await app.call('GET', '/api/developer/diagnostics')).body.mode, 'snapshot');
+  assert.deepEqual((await app.call('GET', '/api/developer/diagnostics/logs?source=events&lines=25')).body, {
+    source: 'events', lines: '25'
+  });
 });
 
 test('wallpaper: upload, list, ambil, tolak bukan gambar/svg, hapus', async () => {

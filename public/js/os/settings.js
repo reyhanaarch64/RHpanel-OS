@@ -16,6 +16,7 @@ let lockTimer = null;
 let developerTapCount = 0;
 let developerTapStarted = 0;
 let developerTapTimer = null;
+let diagnosticsRefreshTimer = null;
 
 function cfg() {
   if (!window.RH_SETTINGS) window.RH_SETTINGS = JSON.parse(JSON.stringify(SETTINGS_DEFAULTS));
@@ -303,6 +304,10 @@ function settingsTitle() {
   return page ? page.title(top.params) : tr('app.settings');
 }
 function renderSettings() {
+  if (diagnosticsRefreshTimer) {
+    clearInterval(diagnosticsRefreshTimer);
+    diagnosticsRefreshTimer = null;
+  }
   const body = $('#osSettingsBody');
   if (!body) return;
   const top = settingsStack[settingsStack.length - 1] || { id: 'root' };
@@ -727,6 +732,9 @@ SETTINGS_PAGES.developer = {
     services.card.append(stRow({
       icon: 'settings_applications', color: '#5856d6', label: tr('settings.system_services'),
       sub: tr('settings.system_services_sub'), chevron: true, fn: goto('system-services')
+    }), stRow({
+      icon: 'monitor_heart', color: '#30b0c7', label: tr('settings.system_diagnostics'),
+      sub: tr('settings.system_diagnostics_sub'), chevron: true, fn: goto('system-diagnostics')
     }));
     body.append(group, services, stNote(tr('settings.firewall_coexistence')));
   }
@@ -888,6 +896,257 @@ SETTINGS_PAGES['system-service'] = {
     }));
     groups.push(controls);
     body.append(...groups);
+  }
+};
+
+SETTINGS_PAGES['system-diagnostics'] = {
+  title: () => tr('settings.system_diagnostics'),
+  async render(body) {
+    const current = () => {
+      const top = settingsStack[settingsStack.length - 1];
+      return S.view === 'settings' && top && top.id === 'system-diagnostics' && $('#osSettingsBody') === body;
+    };
+    const status = await api('GET', '/developer/diagnostics/status').catch(() => null);
+    if (!current()) return;
+    if (!status || !status.available) {
+      const reason = status
+        ? tr('settings.system_diagnostics_reason_' + status.reason)
+        : tr('settings.system_diagnostics_load_failed');
+      body.append(stNote(tr('settings.system_diagnostics_unavailable', { reason })));
+      return;
+    }
+
+    let logSource = 'events';
+    let refreshing = false;
+    const statusText = h('div', 'st-note', tr('settings.system_diagnostics_loading'));
+    const dashboard = h('div', '');
+    const logStatus = h('div', 'st-note', tr('settings.system_diagnostics_loading'));
+    const logOutput = h('pre', 'st-note');
+    logOutput.style.maxHeight = '40dvh';
+    logOutput.style.overflow = 'auto';
+    logOutput.style.whiteSpace = 'pre-wrap';
+    logOutput.style.wordBreak = 'break-word';
+    logOutput.style.fontFamily = 'var(--mono)';
+    const refresh = stGroup();
+    refresh.card.append(stRow({
+      icon: 'refresh', label: tr('settings.system_diagnostics_refresh'),
+      sub: tr('settings.system_diagnostics_snapshot_note', { seconds: status.refreshIntervalSeconds || 15 }),
+      fn: loadSnapshot
+    }));
+    const logs = stGroup(tr('settings.system_diagnostics_logs'));
+    logs.card.append(
+      stSeg([
+        ['kernel', tr('settings.system_diagnostics_log_kernel')],
+        ['boot', tr('settings.system_diagnostics_log_boot')],
+        ['events', tr('settings.system_diagnostics_log_events')]
+      ], logSource, value => {
+        logSource = value;
+        loadLogs();
+      }),
+      stRow({
+        icon: 'refresh', label: tr('settings.system_diagnostics_log_refresh'), fn: loadLogs
+      }),
+      logStatus,
+      logOutput
+    );
+    body.append(refresh, statusText, dashboard, logs);
+
+    function unavailableText(section) {
+      return tr('settings.system_diagnostics_section_unavailable', {
+        reason: tr('settings.system_diagnostics_reason_' + (section.reason || 'source_unavailable'))
+      });
+    }
+    function rate(value) {
+      return value == null ? tr('settings.system_diagnostics_waiting_sample') : formatBytes(value) + '/s';
+    }
+    function percent(value) {
+      return value == null ? tr('settings.not_available') : Number(value).toFixed(1) + '%';
+    }
+    function appendUnavailable(group, section) {
+      group.card.append(stNote(unavailableText(section)));
+    }
+    function appendRows(group, section, renderItems, emptyKey) {
+      if (!section || !section.available) { appendUnavailable(group, section || {}); return; }
+      if (section.source) group.card.append(stNote(tr('settings.system_diagnostics_source', { source: section.source })));
+      if (!section.items.length) { group.card.append(stNote(tr(emptyKey))); return; }
+      renderItems(section.items, group);
+      if (section.truncated) {
+        group.card.append(stNote(tr('settings.system_diagnostics_limited', {
+          count: section.items.length
+        })));
+      }
+      if (section.unavailableMounts) group.card.append(stNote(tr(
+        'settings.system_diagnostics_mounts_unavailable', { count: section.unavailableMounts }
+      )));
+    }
+    function addSourceRow(group, key, value, source) {
+      group.card.append(stRow({ label: tr(key), value, sub: source || '' }));
+    }
+    function renderOverview(data) {
+      dashboard.textContent = '';
+      const sections = data.sections;
+      const health = stGroup(tr('settings.system_diagnostics_health'));
+      health.card.append(stRow({
+        label: tr('settings.system_diagnostics_health_state'),
+        value: tr('settings.system_diagnostics_health_' + data.health.state),
+        sub: data.health.issues.map(issue => tr(
+          'settings.system_diagnostics_issue_' + issue.key,
+          issue.count ? { count: issue.count } : {}
+        )).join(' · ') || tr('settings.system_diagnostics_no_alerts')
+      }));
+      health.card.append(stNote(tr('settings.system_diagnostics_health_note')));
+      dashboard.append(health);
+
+      const metrics = stGroup(tr('settings.system_diagnostics_metrics'));
+      if (sections.cpu.available) {
+        addSourceRow(metrics, 'settings.system_diagnostics_cpu', percent(sections.cpu.usagePercent), sections.cpu.source);
+        metrics.card.append(stRow({
+          label: tr('settings.system_diagnostics_cpu_cores'),
+          value: String(sections.cpu.cores)
+        }));
+      } else appendUnavailable(metrics, sections.cpu);
+      if (sections.memory.available) {
+        addSourceRow(metrics, 'settings.system_diagnostics_memory', percent(sections.memory.usedPercent), sections.memory.source);
+        metrics.card.append(stRow({
+          label: tr('settings.system_diagnostics_memory_used'),
+          value: formatBytes(sections.memory.usedBytes) + ' / ' + formatBytes(sections.memory.totalBytes),
+          sub: tr('settings.system_diagnostics_memory_available', { value: formatBytes(sections.memory.availableBytes) })
+        }));
+      } else appendUnavailable(metrics, sections.memory);
+      if (sections.swap.available) {
+        metrics.card.append(stRow({
+          label: tr('settings.system_diagnostics_swap'),
+          value: sections.swap.totalBytes ? percent(sections.swap.usedPercent) : tr('settings.system_diagnostics_swap_none'),
+          sub: sections.swap.totalBytes
+            ? formatBytes(sections.swap.usedBytes) + ' / ' + formatBytes(sections.swap.totalBytes) + ' · ' + sections.swap.source
+            : sections.swap.source
+        }));
+      } else appendUnavailable(metrics, sections.swap);
+      if (sections.loadAverage.available) {
+        addSourceRow(metrics, 'settings.system_diagnostics_load', [
+          sections.loadAverage.one, sections.loadAverage.five, sections.loadAverage.fifteen
+        ].map(value => Number(value).toFixed(2)).join(' / '), sections.loadAverage.source);
+      } else appendUnavailable(metrics, sections.loadAverage);
+      dashboard.append(metrics);
+
+      const storage = stGroup(tr('settings.system_diagnostics_storage'));
+      appendRows(storage, sections.storage, (items, group) => items.slice(0, 16).forEach(item => {
+        group.card.append(stRow({
+          label: item.mountPoint,
+          value: percent(item.usedPercent),
+          sub: tr('settings.system_diagnostics_storage_detail', {
+            used: formatBytes(item.usedBytes), total: formatBytes(item.totalBytes),
+            inode: item.inodeUsedPercent == null ? tr('settings.not_available') : percent(item.inodeUsedPercent)
+          })
+        }));
+      }), 'settings.system_diagnostics_no_storage');
+      if (sections.storage.available && sections.storage.items.length > 16) {
+        storage.card.append(stNote(tr('settings.system_diagnostics_limited', { count: 16 })));
+      }
+      dashboard.append(storage);
+
+      const diskIo = stGroup(tr('settings.system_diagnostics_disk_io'));
+      appendRows(diskIo, sections.diskIo, (items, group) => items.slice(0, 16).forEach(item => {
+        group.card.append(stRow({
+          label: item.device,
+          value: tr('settings.system_diagnostics_io_rates', {
+            read: rate(item.readBytesPerSecond), written: rate(item.writtenBytesPerSecond)
+          }),
+          sub: tr('settings.system_diagnostics_io_totals', {
+            read: formatBytes(item.readBytes), written: formatBytes(item.writtenBytes)
+          })
+        }));
+      }), 'settings.system_diagnostics_no_disk_io');
+      dashboard.append(diskIo);
+
+      const network = stGroup(tr('settings.system_diagnostics_network'));
+      appendRows(network, sections.network, (items, group) => items.forEach(item => {
+        group.card.append(stRow({
+          label: item.name,
+          value: tr('settings.system_diagnostics_network_rates', {
+            rx: rate(item.rxBytesPerSecond), tx: rate(item.txBytesPerSecond)
+          }),
+          sub: tr('settings.system_diagnostics_network_totals', {
+            rx: formatBytes(item.rxBytes), tx: formatBytes(item.txBytes),
+            errors: item.rxErrors + item.txErrors, drops: item.rxDrops + item.txDrops
+          })
+        }));
+      }), 'settings.system_diagnostics_no_network');
+      dashboard.append(network);
+
+      const ports = stGroup(tr('settings.system_diagnostics_ports'));
+      appendRows(ports, sections.listeningPorts, (items, group) => {
+        const visible = items.slice(0, 100);
+        const text = visible.map(item => item.protocol.toUpperCase() + ' ' + item.family + ' ' + item.address + ':' + item.port).join('\n');
+        const output = h('pre', 'st-note', text);
+        output.style.maxHeight = '35dvh';
+        output.style.overflow = 'auto';
+        output.style.whiteSpace = 'pre-wrap';
+        group.card.append(output);
+        if (items.length > visible.length) group.card.append(stNote(tr('settings.system_diagnostics_limited', { count: visible.length })));
+      }, 'settings.system_diagnostics_no_ports');
+      dashboard.append(ports);
+
+      const failed = stGroup(tr('settings.system_diagnostics_failed_services'));
+      appendRows(failed, data.failedServices, (items, group) => items.forEach(item => group.card.append(stRow({
+        label: item.unit, value: item.subState, sub: item.description
+      }))), 'settings.system_diagnostics_no_failed_services');
+      dashboard.append(failed);
+      statusText.textContent = tr('settings.system_diagnostics_sampled_at', {
+        time: new Date(data.sampledAt).toLocaleString(I18N.current().replace('_', '-')),
+        mode: tr('settings.system_diagnostics_mode_snapshot')
+      });
+    }
+    async function loadSnapshot() {
+      if (refreshing || !current()) return;
+      refreshing = true;
+      try {
+        const data = await api('GET', '/developer/diagnostics').catch(() => null);
+        if (!current()) return;
+        if (!data || !data.available) {
+          statusText.textContent = tr('settings.system_diagnostics_load_failed');
+          return;
+        }
+        renderOverview(data);
+      } finally {
+        refreshing = false;
+      }
+    }
+    async function loadLogs() {
+      if (!current()) return;
+      const result = await api('GET', '/developer/diagnostics/logs?source=' + encodeURIComponent(logSource) + '&lines=100').catch(() => null);
+      if (!current()) return;
+      if (!result || !result.available) {
+        logStatus.textContent = tr('settings.system_diagnostics_log_unavailable', {
+          reason: tr('settings.system_diagnostics_reason_' + ((result && result.reason) || 'journal_unavailable'))
+        });
+        logOutput.textContent = '';
+        return;
+      }
+      logStatus.textContent = tr('settings.system_diagnostics_log_sampled_at', {
+        time: new Date(result.sampledAt).toLocaleString(I18N.current().replace('_', '-')),
+        range: tr('settings.system_diagnostics_log_range_' + result.range),
+        mode: tr('settings.system_diagnostics_mode_snapshot'),
+        source: 'journalctl (' + result.source + ')'
+      });
+      logOutput.textContent = result.items.length
+        ? result.items.map(item => [item.timestamp, item.unit, item.message].filter(Boolean).join(' ')).join('\n')
+        : tr('settings.system_diagnostics_log_empty');
+    }
+    await loadSnapshot();
+    if (current()) {
+      await loadLogs();
+      diagnosticsRefreshTimer = setInterval(() => {
+        if (!current()) {
+          clearInterval(diagnosticsRefreshTimer);
+          diagnosticsRefreshTimer = null;
+          return;
+        }
+        loadSnapshot().then(() => logSource === 'events' ? loadLogs() : null).catch(() => {
+          if (current()) statusText.textContent = tr('settings.system_diagnostics_load_failed');
+        });
+      }, (status.refreshIntervalSeconds || 15) * 1000);
+    }
   }
 };
 

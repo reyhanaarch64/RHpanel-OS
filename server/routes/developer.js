@@ -2,7 +2,7 @@
 
 const { systemInfo } = require('../services/system/info');
 
-function registerDeveloperRoutes(app, { wrap, service, systemServices, getSystemInfo = systemInfo }) {
+function registerDeveloperRoutes(app, { wrap, service, systemServices, systemDiagnostics, getSystemInfo = systemInfo }) {
   app.get('/api/system/info', wrap(async (req, res) => {
     res.json(getSystemInfo());
   }));
@@ -70,6 +70,16 @@ function registerDeveloperRoutes(app, { wrap, service, systemServices, getSystem
   }));
   app.post('/api/developer/services/custom', wrap(async (req, res) => {
     res.status(201).json(await systemServices.createCustomUnit((req.body || {}).previewId));
+  }));
+
+  app.get('/api/developer/diagnostics/status', wrap(async (req, res) => {
+    res.json(await systemDiagnostics.status());
+  }));
+  app.get('/api/developer/diagnostics', wrap(async (req, res) => {
+    res.json(await systemDiagnostics.overview());
+  }));
+  app.get('/api/developer/diagnostics/logs', wrap(async (req, res) => {
+    res.json(await systemDiagnostics.logs(req.query.source || '', req.query.lines));
   }));
 }
 
