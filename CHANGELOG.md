@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+- Tambah System Services untuk melihat status, konfigurasi boot, detail dependency, dan journal logs service systemd.
+- Tambah aksi start/stop/restart/enable/disable dengan validasi unit, pembeda error permission dan service yang tidak ditemukan, serta konfirmasi kritis untuk service penting dan unit RHpanel.
+- Tambah pembuatan unit service Node.js dari template tervalidasi dengan preview, akun non-root, dan pemulihan file jika daemon-reload gagal.
+- Opsi Pengembang kini dapat digunakan oleh proses root meski capability NET_ADMIN tidak tersedia; fitur firewall tetap memeriksa capability secara terpisah.
+
 ## 0.3.0
 - Tambah info privilege host dan Opsi Pengembang dengan aktivasi tujuh ketukan pada Hostname.
 - Tambah pengelolaan firewall nftables inbound/outbound berbasis IP/CIDR, dengan preview, audit, backup, konfirmasi, serta rollback otomatis.
