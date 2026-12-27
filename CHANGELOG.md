@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
+- Perbaiki pengaturan autentikasi pola: dialog konfirmasi sekarang mengirim urutan titik, bukan nilai boolean.
 - Halaman login memakai wallpaper beranda yang diblur.
 - Tambah pilihan autentikasi token, pola 3×3, atau PIN 6–12 digit; pola/PIN disimpan sebagai hash `scrypt` dan login web memakai session cookie.
 - Tambah perintah CLI `npm run auth:recover` untuk memulihkan akses tanpa endpoint bypass web.

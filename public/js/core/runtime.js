@@ -236,7 +236,7 @@ function dialog(o) {
     (o.buttons || []).forEach(b => {
       const bt = h('button', 'dlg-btn' + (b.cls ? ' ' + b.cls : ''), b.label);
       bt.type = 'button';
-      bt.onclick = () => finish(b.val === OK ? (inp ? inp.value : true) : b.val);
+      bt.onclick = () => finish(b.val);
       btns.append(bt);
     });
     if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') finish(inp.value); });
