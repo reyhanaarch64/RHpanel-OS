@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+- Tambah info privilege host dan Opsi Pengembang dengan aktivasi tujuh ketukan pada Hostname.
+- Tambah pengelolaan firewall nftables inbound/outbound berbasis IP/CIDR, dengan preview, audit, backup, konfirmasi, serta rollback otomatis.
+- Tambah validasi dan test adapter firewall tanpa mengubah ruleset host saat test.
+
 ## 0.3.1
 - Perbaiki label tab File manager dan status aplikasi agar mengikuti bahasa yang dipilih.
 - Terjemahkan fallback error HTTP.

@@ -13,6 +13,9 @@ const ACCENTS = ['#3478f6', '#14a889', '#9457eb', '#ff453a', '#ff9f0a', '#e0457b
 const settingsStack = [];
 let settingsSaveTimer = null;
 let lockTimer = null;
+let developerTapCount = 0;
+let developerTapStarted = 0;
+let developerTapTimer = null;
 
 function cfg() {
   if (!window.RH_SETTINGS) window.RH_SETTINGS = JSON.parse(JSON.stringify(SETTINGS_DEFAULTS));
@@ -255,14 +258,43 @@ function formatBytes(n) {
 // ---------- navigasi halaman ----------
 const SETTINGS_PAGES = {};
 function openSettings() {
+  resetDeveloperTaps();
   settingsStack.length = 0;
   settingsStack.push({ id: 'root' });
   renderSettings();
 }
-function pushSettings(id, params) { settingsStack.push({ id, params }); renderSettings(); }
+function pushSettings(id, params) { resetDeveloperTaps(); settingsStack.push({ id, params }); renderSettings(); }
 function popSettings() {
-  if (settingsStack.length > 1) { settingsStack.pop(); renderSettings(); return true; }
+  if (settingsStack.length > 1) { resetDeveloperTaps(); settingsStack.pop(); renderSettings(); return true; }
   return false;
+}
+function resetDeveloperTaps() {
+  developerTapCount = 0;
+  developerTapStarted = 0;
+  clearTimeout(developerTapTimer);
+}
+function tapDeveloperHostname() {
+  const now = Date.now();
+  if (!developerTapStarted || now - developerTapStarted > 3000) {
+    developerTapStarted = now;
+    developerTapCount = 0;
+  }
+  developerTapCount++;
+  clearTimeout(developerTapTimer);
+  developerTapTimer = setTimeout(resetDeveloperTaps, Math.max(0, 3000 - (now - developerTapStarted)));
+  if (developerTapCount < 7) return;
+  resetDeveloperTaps();
+  activateDeveloperOptions();
+}
+async function activateDeveloperOptions() {
+  const status = await run(() => api('GET', '/developer/status'));
+  if (!status) return;
+  if (status.privilege.status === 'non_root') { toast(tr('settings.dev_root_required'), 'err'); return; }
+  if (status.privilege.status !== 'root') { toast(tr('settings.dev_restricted'), 'err'); return; }
+  const saved = await run(() => api('PUT', '/developer/status', { enabled: true }));
+  if (!saved) return;
+  toast(tr('settings.dev_enabled'));
+  renderSettings();
 }
 function settingsTitle() {
   const top = settingsStack[settingsStack.length - 1];
@@ -284,7 +316,8 @@ const goto = id => () => pushSettings(id);
 
 SETTINGS_PAGES.root = {
   title: () => tr('app.settings'),
-  render(body) {
+  async render(body) {
+    const developer = await api('GET', '/developer/status').catch(() => null);
     const g1 = stGroup();
     g1.card.append(
       stRow({ icon: 'palette', color: '#ff9f0a', label: tr('settings.appearance'), chevron: true, fn: goto('appearance') }),
@@ -305,7 +338,13 @@ SETTINGS_PAGES.root = {
     );
     const g4 = stGroup();
     g4.card.append(stRow({ icon: 'logout', color: '#ff453a', label: tr('files.keluar'), danger: true, fn: () => doLogout() }));
-    body.append(g1, g2, g3, g4);
+    body.append(g1, g2, g3);
+    if (developer && developer.enabled) {
+      const dev = stGroup();
+      dev.card.append(stRow({ icon: 'developer_mode', color: '#ff9f0a', label: tr('settings.dev_options'), chevron: true, fn: goto('developer') }));
+      body.append(dev);
+    }
+    body.append(g4);
   }
 };
 
@@ -597,14 +636,26 @@ SETTINGS_PAGES.system = {
   async render(body) {
     const sys = await api('GET', '/system').catch(() => null);
     if (!sys) return;
+    const host = await api('GET', '/system/info').catch(() => null);
+    const developer = await api('GET', '/developer/status').catch(() => null);
     const info = stGroup(tr('settings.server'));
     const kv = (k, v) => stRow({ label: k, value: v });
     info.card.append(
-      kv(tr('settings.version'), sys.version), kv(tr('files.hostname'), sys.hostname), kv(tr('settings.user'), sys.user.name + ' (uid ' + sys.user.uid + ')'),
+      kv(tr('settings.version'), sys.version),
+      stRow({ label: tr('files.hostname'), value: (host && host.hostname) || sys.hostname || tr('settings.not_available'), fn: tapDeveloperHostname }),
+      kv(tr('settings.user'), sys.user.name + ' (uid ' + sys.user.uid + ')'),
       kv(tr('settings.scope_mode'), sys.mode + (sys.isFull ? '' : ' · ' + sys.scope)), kv(tr('files.node'), sys.node), kv(tr('files.sistem'), sys.platform + ' ' + sys.arch),
       kv(tr('files.uptime'), tr('files.uptime_days', { d: Math.floor(sys.uptime / 86400), h: Math.floor((sys.uptime % 86400) / 3600) })),
       kv('panel.conf', sys.confPath || tr('settings.default_conf')), kv(tr('settings.data_dir'), sys.dataDir), kv(tr('settings.data_size'), formatBytes(sys.dataBytes))
     );
+    if (host) {
+      info.card.append(
+        kv(tr('settings.os_release'), host.platform || tr('settings.not_available')),
+        kv(tr('settings.kernel'), host.kernel || tr('settings.not_available')),
+        kv(tr('settings.architecture'), host.architecture || tr('settings.not_available')),
+        kv(tr('settings.privilege'), tr('settings.privilege_' + ((host.privilege && host.privilege.status) || 'unknown')))
+      );
+    }
     body.append(info);
     if (sys.warnings.length) {
       const warn = stGroup(tr('settings.warnings'));
@@ -622,6 +673,31 @@ SETTINGS_PAGES.system = {
       }
     })));
     body.append(limits, stNote(tr('settings.restart_needed')));
+    if (developer) {
+      const dev = stGroup(tr('settings.dev_options'));
+      if (developer.enabled) {
+        dev.card.append(stToggle(tr('settings.dev_enabled'), true, async enabled => {
+          const result = await run(() => api('PUT', '/developer/status', { enabled }));
+          if (result) renderSettings();
+          else renderSettings();
+        }));
+        dev.card.append(stRow({
+          icon: 'security', label: tr('settings.network_security'), sub: tr('settings.firewall'),
+          chevron: true, fn: goto('developer')
+        }));
+      } else if (developer.requested) {
+        dev.card.append(stRow({
+          label: tr('settings.dev_unavailable'), sub: tr('settings.dev_disable_note'),
+          value: tr('settings.dev_disable'), fn: async () => {
+            const result = await run(() => api('PUT', '/developer/status', { enabled: false }));
+            if (result) renderSettings();
+          }
+        }));
+      } else {
+        dev.card.append(stNote(tr('settings.dev_tap_hint')));
+      }
+      body.append(dev);
+    }
     if (typeof installEv !== 'undefined' && installEv) {
       const pwa = stGroup();
       pwa.card.append(stRow({ icon: 'install_mobile', label: tr('files.pasang_aplikasi'), fn: doInstall }));
@@ -629,6 +705,242 @@ SETTINGS_PAGES.system = {
     }
   }
 };
+
+SETTINGS_PAGES.developer = {
+  title: () => tr('settings.dev_options'),
+  async render(body) {
+    const status = await api('GET', '/developer/status').catch(() => null);
+    if (!status || !status.enabled) {
+      body.append(stNote(tr('settings.dev_unavailable')));
+      return;
+    }
+    const firewall = status.features.firewall;
+    const group = stGroup(tr('settings.network_security'));
+    group.card.append(stRow({
+      icon: 'security', color: '#ff453a', label: tr('settings.firewall'),
+      sub: firewall.available ? tr('settings.firewall_provider', { provider: firewall.provider }) : tr('settings.firewall_unavailable', { reason: tr('settings.firewall_reason_' + (firewall.reason || 'unavailable')) }),
+      value: firewall.available ? '' : tr('settings.unavailable'),
+      chevron: firewall.available, fn: firewall.available ? goto('firewall') : null
+    }));
+    body.append(group, stNote(tr('settings.firewall_coexistence')));
+  }
+};
+
+SETTINGS_PAGES.firewall = {
+  title: () => tr('settings.firewall'),
+  async render(body, params) {
+    const status = await api('GET', '/developer/firewall/status').catch(() => null);
+    if (!status || !status.available) {
+      body.append(stNote(tr('settings.firewall_unavailable', {
+        reason: tr('settings.firewall_reason_' + ((status && status.reason) || 'unavailable'))
+      })));
+      return;
+    }
+    const statusGroup = stGroup(tr('settings.firewall_status'));
+    statusGroup.card.append(
+      stRow({ label: tr('settings.provider'), value: status.version || status.provider }),
+      stRow({ label: tr('settings.firewall_active'), value: tr(status.enabled ? 'common.ya' : 'settings.off') })
+    );
+    const guideButton = stRow({
+      icon: 'info', color: '#0a84ff', label: tr('settings.firewall_guide_button'),
+      sub: tr('settings.firewall_guide_button_sub'), chevron: true, fn: goto('firewall-guide')
+    });
+    body.append(statusGroup, stNote(tr('settings.firewall_coexistence')), guideButton);
+    const currentPage = settingsStack[settingsStack.length - 1];
+    const tab = { direction: params && params.direction === 'outbound' ? 'outbound' : 'inbound' };
+    const rulesGroup = stGroup(tr('settings.firewall_rules'));
+    const ruleList = h('div');
+    const add = stRow({ icon: 'add', color: '#30b0c7', label: tr('settings.firewall_add'), fn: () => editFirewallRule(tab.direction) });
+    rulesGroup.card.append(add, ruleList);
+    let ruleRequestId = 0;
+    async function loadRules(direction) {
+      const requestId = ++ruleRequestId;
+      const list = await api('GET', '/developer/firewall/rules?direction=' + direction).catch(() => null);
+      if (requestId !== ruleRequestId) return;
+      ruleList.textContent = '';
+      if (!list) {
+        ruleList.append(h('div', 'st-note', tr('settings.firewall_load_failed')));
+      } else if (!list.rules.length) {
+        ruleList.append(h('div', 'st-note', tr('settings.firewall_empty')));
+      } else {
+        list.rules.forEach(rule => {
+          const address = rule.direction === 'inbound' ? rule.source : rule.destination;
+          const ports = rule.destinationPorts.length
+            ? ' · ' + rule.destinationPorts.map(range => range.from === range.to ? range.from : range.from + '-' + range.to).join(', ')
+            : '';
+          ruleList.append(stRow({
+            label: rule.description || tr('settings.firewall_rule_title', { action: tr('settings.action_' + rule.action), address }),
+            sub: address + ' · ' + rule.protocol + ports,
+            value: tr(rule.enabled ? 'settings.firewall_enabled' : 'settings.firewall_disabled'),
+            fn: () => showFirewallRuleActions(rule)
+          }));
+        });
+      }
+    }
+    const tabs = stGroup();
+    tabs.card.append(stSeg([
+      ['inbound', tr('settings.inbound')],
+      ['outbound', tr('settings.outbound')]
+    ], tab.direction, direction => {
+      tab.direction = direction;
+      currentPage.params = { direction };
+      loadRules(direction);
+    }));
+    body.append(tabs, rulesGroup);
+    await loadRules(tab.direction);
+    const auditGroup = stGroup(tr('settings.firewall_history'));
+    const audit = await api('GET', '/developer/firewall/audit').catch(() => null);
+    if (!audit || !audit.items.length) auditGroup.card.append(h('div', 'st-note', tr('settings.firewall_history_empty')));
+    else audit.items.slice(0, 20).forEach(item => {
+      auditGroup.card.append(stRow({
+        label: tr('settings.firewall_result_' + item.result),
+        sub: new Date(item.at).toLocaleString(I18N.current().replace('_', '-')) + ' · ' + (item.direction || ''),
+        value: tr('settings.risk_' + item.risk)
+      }));
+    });
+    body.append(auditGroup);
+  }
+};
+
+SETTINGS_PAGES['firewall-guide'] = {
+  title: () => tr('settings.firewall_guide'),
+  render(body) {
+    body.append(stNote(tr('settings.firewall_guide_intro')));
+    const sections = [
+      ['settings.firewall_guide_network', [
+        ['settings.firewall_guide_direction', 'settings.firewall_guide_direction_detail'],
+        ['settings.firewall_guide_address', 'settings.firewall_guide_address_detail'],
+        ['settings.firewall_guide_scope', 'settings.firewall_guide_scope_detail']
+      ]],
+      ['settings.firewall_guide_protocols', [
+        ['settings.firewall_guide_tcp', 'settings.firewall_guide_tcp_detail'],
+        ['settings.firewall_guide_udp', 'settings.firewall_guide_udp_detail'],
+        ['settings.firewall_guide_icmp', 'settings.firewall_guide_icmp_detail'],
+        ['settings.firewall_guide_icmpv6', 'settings.firewall_guide_icmpv6_detail']
+      ]],
+      ['settings.firewall_guide_rules', [
+        ['settings.firewall_guide_port', 'settings.firewall_guide_port_detail'],
+        ['settings.firewall_guide_action', 'settings.firewall_guide_action_detail'],
+        ['settings.firewall_guide_order', 'settings.firewall_guide_order_detail']
+      ]],
+      ['settings.firewall_guide_examples', [
+        ['settings.firewall_guide_example_tcp', 'settings.firewall_guide_example_tcp_detail'],
+        ['settings.firewall_guide_example_icmpv6', 'settings.firewall_guide_example_icmpv6_detail']
+      ]]
+    ];
+    sections.forEach(([title, entries]) => {
+      const group = stGroup(tr(title));
+      entries.forEach(([label, detail]) => {
+        const row = h('div', 'st-row static');
+        const main = h('span', 'st-main');
+        main.append(h('span', 'st-label', tr(label)), h('span', 'st-sub', tr(detail)));
+        row.append(main);
+        group.card.append(row);
+      });
+      body.append(group);
+    });
+  }
+};
+
+function chooseDialog(title, choices) {
+  return dialog({
+    title, cancelVal: null,
+    buttons: [...choices.map(([label, val]) => ({ label, val })), { label: tr('common.batal'), val: null }]
+  });
+}
+
+async function editFirewallRule(direction, current) {
+  const action = current ? 'update' : 'add';
+  const rule = current ? { ...current } : {
+    direction, action: 'drop', protocol: 'tcp', destinationPorts: [], enabled: true, description: ''
+  };
+  const actionChoice = await chooseDialog(tr('settings.firewall_action'), [
+    [tr('settings.action_allow'), 'allow'], [tr('settings.action_drop'), 'drop']
+  ]);
+  if (!actionChoice) return;
+  rule.action = actionChoice;
+  const address = await promptD(tr('settings.firewall_address'), tr('settings.firewall_address_hint'), current ? (direction === 'inbound' ? current.source : current.destination) : '', tr('common.lanjut'));
+  if (address === null) return;
+  const protocol = await chooseDialog(tr('settings.firewall_protocol'), [
+    ['TCP', 'tcp'], ['UDP', 'udp'], ['ICMP', 'icmp'], ['ICMPv6', 'icmpv6']
+  ]);
+  if (!protocol) return;
+  rule.protocol = protocol;
+  rule.destinationPorts = [];
+  if (protocol === 'tcp' || protocol === 'udp') {
+    const existingPorts = current && current.destinationPorts.map(port => port.from === port.to ? port.from : port.from + '-' + port.to).join(', ');
+    const ports = await promptD(tr('settings.firewall_ports'), tr('settings.firewall_ports_hint'), existingPorts || '', tr('common.lanjut'));
+    if (ports === null) return;
+    rule.destinationPorts = ports.trim() ? ports.split(',').map(port => port.trim()) : [];
+  }
+  const description = await promptD(tr('settings.firewall_description'), tr('settings.firewall_description_hint'), current ? current.description : '', tr('common.simpan'));
+  if (description === null) return;
+  rule.description = description;
+  rule[direction === 'inbound' ? 'source' : 'destination'] = address.trim();
+  const payload = { action, ...(current ? { id: current.id } : {}), rule };
+  const preview = await run(() => api('POST', '/developer/firewall/rules/preview', payload));
+  if (!preview) return;
+  const warningText = preview.warnings.map(key => tr('settings.' + key)).join('\n');
+  const summary = [
+    tr('settings.firewall_preview_rule', {
+      action: tr('settings.action_' + preview.change.rule.action),
+      direction: tr('settings.' + preview.change.direction),
+      address: preview.change.rule[direction === 'inbound' ? 'source' : 'destination'],
+      protocol: preview.change.rule.protocol
+    }),
+    tr('settings.firewall_preview_risk', { risk: tr('settings.risk_' + preview.risk) }),
+    warningText
+  ].filter(Boolean).join('\n\n');
+  if (!await confirmD(tr('settings.firewall_preview'), summary, tr('settings.firewall_apply'), preview.risk === 'high')) return;
+  const transaction = await run(() => api('POST', '/developer/firewall/transactions', { ...payload, previewId: preview.previewId }));
+  if (!transaction) return;
+  await confirmFirewallTransaction(transaction);
+  renderSettings();
+}
+
+async function confirmFirewallTransaction(transaction) {
+  const countdown = h('div', 'st-note');
+  const update = () => {
+    countdown.textContent = tr('settings.firewall_countdown', {
+      seconds: Math.max(0, Math.ceil((transaction.deadline - Date.now()) / 1000))
+    });
+  };
+  update();
+  const timer = setInterval(update, 250);
+  const keep = await dialog({
+    title: tr('settings.firewall_confirm_title'),
+    msg: tr('settings.firewall_confirm_message'),
+    extra: countdown,
+    cancelVal: false,
+    buttons: [
+      { label: tr('settings.firewall_rollback'), val: false },
+      { label: tr('settings.firewall_keep'), val: OK, cls: 'b' }
+    ]
+  });
+  clearInterval(timer);
+  if (keep) await run(() => api('POST', '/developer/firewall/transactions/' + transaction.id + '/confirm'));
+  else await run(() => api('POST', '/developer/firewall/transactions/' + transaction.id + '/rollback'));
+}
+
+function showFirewallRuleActions(rule) {
+  const actionLabel = rule.action === 'allow' ? tr('settings.action_allow') : tr('settings.action_drop');
+  const address = rule.direction === 'inbound' ? rule.source : rule.destination;
+  const opts = [
+    { label: tr('settings.firewall_edit'), icon: 'edit', fn: () => editFirewallRule(rule.direction, rule) },
+    { label: tr(rule.enabled ? 'settings.firewall_disable' : 'settings.firewall_enable'), icon: rule.enabled ? 'pause' : 'play_arrow', fn: () => editFirewallRule(rule.direction, { ...rule, enabled: !rule.enabled }) },
+    { label: tr('settings.firewall_delete'), icon: 'delete', red: true, fn: async () => {
+      const payload = { action: 'delete', id: rule.id };
+      const preview = await run(() => api('POST', '/developer/firewall/rules/preview', payload));
+      if (!preview) return;
+      const msg = tr('settings.firewall_delete_preview', { action: actionLabel, address }) + '\n\n' +
+        tr('settings.firewall_preview_risk', { risk: tr('settings.risk_' + preview.risk) });
+      if (!await confirmD(tr('settings.firewall_preview'), msg, tr('settings.firewall_apply'), true)) return;
+      const transaction = await run(() => api('POST', '/developer/firewall/transactions', { ...payload, previewId: preview.previewId }));
+      if (transaction) { await confirmFirewallTransaction(transaction); renderSettings(); }
+    } }
+  ];
+  sheet(tr('settings.firewall_rule_title', { action: actionLabel, address }), opts);
+}
 
 SETTINGS_PAGES.backup = {
   title: () => tr('settings.backup'),
