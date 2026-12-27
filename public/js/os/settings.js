@@ -735,6 +735,9 @@ SETTINGS_PAGES.developer = {
     }), stRow({
       icon: 'monitor_heart', color: '#30b0c7', label: tr('settings.system_diagnostics'),
       sub: tr('settings.system_diagnostics_sub'), chevron: true, fn: goto('system-diagnostics')
+    }), stRow({
+      icon: 'tune', color: '#ff9f0a', label: tr('settings.system_configuration'),
+      sub: tr('settings.system_configuration_sub'), chevron: true, fn: goto('system-configuration')
     }));
     body.append(group, services, stNote(tr('settings.firewall_coexistence')));
   }
@@ -895,6 +898,248 @@ SETTINGS_PAGES['system-service'] = {
       }
     }));
     groups.push(controls);
+    body.append(...groups);
+  }
+};
+
+SETTINGS_PAGES['system-configuration'] = {
+  title: () => tr('settings.system_configuration'),
+  async render(body) {
+    const status = await api('GET', '/developer/configuration/status').catch(() => null);
+    if (!status || !status.available) {
+      body.append(stNote(tr('settings.system_configuration_unavailable', {
+        reason: tr('settings.system_configuration_reason_' + ((status && status.reason) || 'source_unavailable'))
+      })));
+      return;
+    }
+    const data = await api('GET', '/developer/configuration').catch(() => null);
+    if (!data || !data.available) {
+      body.append(stNote(tr('settings.system_configuration_load_failed')));
+      return;
+    }
+    const mutate = async (type, input, label) => {
+      const preview = await run(() => api('POST', '/developer/configuration/' + type + '/preview', input));
+      if (!preview) return;
+      const lines = [label];
+      if (preview.before !== undefined || preview.after !== undefined) {
+        lines.push(tr('settings.system_configuration_change', {
+          before: preview.before == null ? tr('settings.not_available') : preview.before,
+          after: preview.after == null ? tr('settings.not_available') : preview.after
+        }));
+      }
+      if (preview.content) lines.push(preview.content);
+      (preview.warnings || []).forEach(key => lines.push(tr('settings.system_configuration_warning_' + key)));
+      const danger = preview.risk === 'high' || preview.risk === 'critical';
+      if (!await confirmD(
+        tr('settings.system_configuration_preview'),
+        lines.join('\n\n'), tr('settings.system_configuration_apply'), danger
+      )) return;
+      const result = await run(() => api('POST', '/developer/configuration/' + type, {
+        previewId: preview.previewId
+      }));
+      if (result) {
+        toast(tr('settings.system_configuration_applied'));
+        renderSettings();
+      }
+    };
+    const kernel = stGroup(tr('settings.system_configuration_kernel'));
+    const kernelInfo = data.sections.kernel;
+    if (kernelInfo.available) {
+      kernel.card.append(
+        stRow({ label: tr('settings.system_configuration_kernel_type'), value: kernelInfo.type }),
+        stRow({ label: tr('settings.system_configuration_kernel_release'), value: kernelInfo.release }),
+        stRow({ label: tr('settings.system_configuration_architecture'), value: kernelInfo.architecture })
+      );
+    } else kernel.card.append(stNote(tr('settings.system_configuration_section_unavailable', {
+      reason: tr('settings.system_configuration_reason_' + kernelInfo.reason)
+    })));
+
+    const sysctl = stGroup(tr('settings.system_configuration_sysctl'));
+    const sysctlInfo = data.sections.sysctl;
+    if (!sysctlInfo.available) {
+      sysctl.card.append(stNote(tr('settings.system_configuration_section_unavailable', {
+        reason: tr('settings.system_configuration_reason_' + sysctlInfo.reason)
+      })));
+    } else {
+      sysctlInfo.items.forEach(item => sysctl.card.append(stRow({
+        label: item.key,
+        value: item.available ? String(item.activeValue) : tr('settings.unavailable'),
+        sub: item.available
+          ? tr('settings.system_configuration_persistent', {
+            value: item.persistentValue == null ? tr('settings.system_configuration_not_managed') : item.persistentValue
+          }) + ' · ' + tr('settings.system_configuration_range', { min: item.min, max: item.max })
+          : tr('settings.system_configuration_reason_source_unavailable'),
+        fn: status.writable && item.available ? async () => {
+          const value = await promptD(
+            item.key, tr('settings.system_configuration_enter_value', { min: item.min, max: item.max }),
+            String(item.activeValue), tr('common.simpan'), false,
+            { inputType: 'number', inputMode: 'numeric' }
+          );
+          if (value == null || value === '') return;
+          await mutate('sysctl', { key: item.key, value: String(value) }, item.key);
+        } : null
+      })));
+    }
+
+    const host = stGroup(tr('settings.system_configuration_host'));
+    const hostInfo = data.sections.host;
+    if (hostInfo.available) {
+      host.card.append(stRow({
+        icon: 'edit', label: tr('settings.system_configuration_hostname'),
+        value: hostInfo.active, sub: tr('settings.system_configuration_persistent', {
+          value: hostInfo.configured || tr('settings.not_available')
+        }),
+        fn: status.writable ? async () => {
+          const hostname = await promptD(
+            tr('settings.system_configuration_hostname'), tr('settings.system_configuration_hostname_hint'),
+            hostInfo.active, tr('common.simpan')
+          );
+          if (hostname == null || hostname === '') return;
+          await mutate('hostname', { hostname }, tr('settings.system_configuration_hostname'));
+        } : null
+      }));
+    } else host.card.append(stNote(tr('settings.system_configuration_section_unavailable', {
+      reason: tr('settings.system_configuration_reason_' + hostInfo.reason)
+    })));
+
+    const time = stGroup(tr('settings.system_configuration_time'));
+    const timeInfo = data.sections.time;
+    if (timeInfo.available) {
+      time.card.append(stRow({
+        icon: 'schedule', label: tr('settings.system_configuration_timezone'),
+        value: timeInfo.timezone || tr('settings.not_available'),
+        sub: tr('settings.system_configuration_time_sync', {
+          ntp: timeInfo.ntp == null ? tr('settings.not_available') : tr(timeInfo.ntp ? 'settings.system_configuration_enabled' : 'settings.system_configuration_disabled'),
+          synchronized: timeInfo.ntpSynchronized == null
+            ? tr('settings.not_available')
+            : tr(timeInfo.ntpSynchronized ? 'settings.system_configuration_yes' : 'settings.system_configuration_no')
+        }),
+        fn: status.writable ? async () => {
+          const timezone = await promptD(
+            tr('settings.system_configuration_timezone'), tr('settings.system_configuration_timezone_hint'),
+            timeInfo.timezone, tr('common.simpan')
+          );
+          if (timezone == null || timezone === '') return;
+          await mutate('timezone', { timezone }, tr('settings.system_configuration_timezone'));
+        } : null
+      }));
+    } else time.card.append(stNote(tr('settings.system_configuration_section_unavailable', {
+      reason: tr('settings.system_configuration_reason_' + timeInfo.reason)
+    })));
+
+    const limits = stGroup(tr('settings.system_configuration_limits'));
+    const limitsInfo = data.sections.limits;
+    if (!limitsInfo.available) {
+      limits.card.append(stNote(tr('settings.system_configuration_section_unavailable', {
+        reason: tr('settings.system_configuration_reason_' + limitsInfo.reason)
+      })));
+    } else {
+      limits.card.append(stNote(tr('settings.system_configuration_limits_note', {
+        file: limitsInfo.managedFile
+      })));
+      limitsInfo.process.slice(0, 12).forEach(item => limits.card.append(stRow({
+        label: item.name, value: item.soft + ' / ' + item.hard,
+        sub: item.units
+      })));
+      limitsInfo.managed.forEach(item => limits.card.append(stRow({
+        label: item.user + ' · ' + item.resource + ' · ' + item.kind,
+        value: item.value
+      })));
+      if (status.writable) {
+        const managedPairs = [...new Map(limitsInfo.managed.map(item => [
+          item.user + '\0' + item.resource, { user: item.user, resource: item.resource }
+        ])).values()];
+        managedPairs.forEach(item => limits.card.append(stRow({
+          icon: 'delete', danger: true,
+          label: tr('settings.system_configuration_limit_remove', item),
+          fn: () => mutate('limits', { ...item, remove: true }, tr('settings.system_configuration_limits'))
+        })));
+      }
+      if (status.writable) limits.card.append(stRow({
+        icon: 'add', label: tr('settings.system_configuration_limit_add'),
+        sub: tr('settings.system_configuration_limit_add_sub'),
+        fn: async () => {
+          const user = await promptD(tr('settings.system_configuration_limit_user'), tr('settings.system_configuration_limit_user_hint'), '', tr('common.lanjut'));
+          if (user == null || user === '') return;
+          const resource = await promptD(
+            tr('settings.system_configuration_limit_resource'),
+            tr('settings.system_configuration_limit_resource_hint'), 'nofile', tr('common.lanjut')
+          );
+          if (resource == null || resource === '') return;
+          const soft = await promptD(tr('settings.system_configuration_limit_soft'), '', '1024', tr('common.lanjut'));
+          if (soft == null || soft === '') return;
+          const hard = await promptD(tr('settings.system_configuration_limit_hard'), '', '4096', tr('common.simpan'));
+          if (hard == null || hard === '') return;
+          await mutate('limits', { user, resource, soft, hard }, tr('settings.system_configuration_limits'));
+        }
+      }));
+    }
+
+    const swap = stGroup(tr('settings.system_configuration_swap'));
+    const swapInfo = data.sections.swap;
+    if (!swapInfo.available) {
+      swap.card.append(stNote(tr('settings.system_configuration_section_unavailable', {
+        reason: tr('settings.system_configuration_reason_' + swapInfo.reason)
+      })));
+    } else {
+      swap.card.append(stNote(tr('settings.system_configuration_swap_memory', {
+        used: formatBytes(swapInfo.totalBytes - swapInfo.freeBytes),
+        total: formatBytes(swapInfo.totalBytes),
+        available: swapInfo.availableMemoryBytes == null ? tr('settings.not_available') : formatBytes(swapInfo.availableMemoryBytes)
+      })));
+      swapInfo.items.forEach(item => swap.card.append(stRow({
+        label: item.source,
+        value: item.active ? tr('settings.system_configuration_enabled') : tr('settings.system_configuration_disabled'),
+        sub: item.active
+          ? tr('settings.system_configuration_swap_usage', {
+            used: formatBytes(item.usedBytes), total: formatBytes(item.sizeBytes)
+          })
+          : tr('settings.system_configuration_swap_runtime_note'),
+        fn: status.writable && (item.active || item.configured) ? () => mutate('swap', {
+          action: item.active ? 'disable' : 'enable', source: item.source
+        }, item.source) : null
+      })));
+      if (!swapInfo.items.length) swap.card.append(stNote(tr('settings.system_configuration_swap_empty')));
+    }
+
+    const modules = stGroup(tr('settings.system_configuration_modules'));
+    const moduleInfo = data.sections.modules;
+    if (!moduleInfo.available) {
+      modules.card.append(stNote(tr('settings.system_configuration_section_unavailable', {
+        reason: tr('settings.system_configuration_reason_' + moduleInfo.reason)
+      })));
+    } else {
+      moduleInfo.items.slice(0, 30).forEach(item => modules.card.append(stRow({
+        label: item.name,
+        value: tr('settings.system_configuration_module_users', { count: item.useCount }),
+        sub: tr('settings.system_configuration_module_size', { size: formatBytes(item.sizeBytes) })
+      })));
+      if (moduleInfo.truncated || moduleInfo.items.length > 30) {
+        modules.card.append(stNote(tr('settings.system_configuration_module_limit', { count: 30 })));
+      }
+      modules.card.append(stNote(tr('settings.system_configuration_modules_readonly')));
+    }
+
+    const groups = [kernel, sysctl, host, time, limits, swap, modules];
+    if (data.backups.length) {
+      const backups = stGroup(tr('settings.system_configuration_backups'));
+      data.backups.forEach(item => backups.card.append(stRow({
+        icon: 'undo', label: tr('settings.system_configuration_backup_' + item.type),
+        sub: [item.description, new Date(item.createdAt).toLocaleString(I18N.current().replace('_', '-'))].filter(Boolean).join(' · '),
+        danger: true,
+        fn: status.writable ? async () => {
+          if (!await confirmD(
+            tr('settings.system_configuration_rollback'),
+            tr('settings.system_configuration_rollback_confirm', { description: item.description }),
+            tr('settings.system_configuration_rollback'), true
+          )) return;
+          const result = await run(() => api('POST', '/developer/configuration/rollback', { backupId: item.id }));
+          if (result) { toast(tr('settings.system_configuration_rolled_back')); renderSettings(); }
+        } : null
+      })));
+      groups.push(backups);
+    }
+    if (!status.writable) groups.push(stNote(tr('settings.system_configuration_readonly')));
     body.append(...groups);
   }
 };

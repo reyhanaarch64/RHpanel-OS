@@ -2,7 +2,7 @@
 
 const { systemInfo } = require('../services/system/info');
 
-function registerDeveloperRoutes(app, { wrap, service, systemServices, systemDiagnostics, getSystemInfo = systemInfo }) {
+function registerDeveloperRoutes(app, { wrap, service, systemServices, systemDiagnostics, systemConfiguration, getSystemInfo = systemInfo }) {
   app.get('/api/system/info', wrap(async (req, res) => {
     res.json(getSystemInfo());
   }));
@@ -80,6 +80,49 @@ function registerDeveloperRoutes(app, { wrap, service, systemServices, systemDia
   }));
   app.get('/api/developer/diagnostics/logs', wrap(async (req, res) => {
     res.json(await systemDiagnostics.logs(req.query.source || '', req.query.lines));
+  }));
+
+  app.get('/api/developer/configuration/status', wrap(async (req, res) => {
+    res.json(await systemConfiguration.status());
+  }));
+  app.get('/api/developer/configuration', wrap(async (req, res) => {
+    res.json(await systemConfiguration.overview());
+  }));
+  app.get('/api/developer/configuration/backups', wrap(async (req, res) => {
+    res.json({ items: await systemConfiguration.listBackups() });
+  }));
+  app.post('/api/developer/configuration/sysctl/preview', wrap(async (req, res) => {
+    res.json(await systemConfiguration.previewSysctl(req.body || {}));
+  }));
+  app.post('/api/developer/configuration/sysctl', wrap(async (req, res) => {
+    res.json(await systemConfiguration.applySysctl((req.body || {}).previewId));
+  }));
+  app.post('/api/developer/configuration/limits/preview', wrap(async (req, res) => {
+    res.json(await systemConfiguration.previewLimits(req.body || {}));
+  }));
+  app.post('/api/developer/configuration/limits', wrap(async (req, res) => {
+    res.json(await systemConfiguration.applyLimits((req.body || {}).previewId));
+  }));
+  app.post('/api/developer/configuration/hostname/preview', wrap(async (req, res) => {
+    res.json(await systemConfiguration.previewHostname(req.body || {}));
+  }));
+  app.post('/api/developer/configuration/hostname', wrap(async (req, res) => {
+    res.json(await systemConfiguration.applyHostname((req.body || {}).previewId));
+  }));
+  app.post('/api/developer/configuration/timezone/preview', wrap(async (req, res) => {
+    res.json(await systemConfiguration.previewTimezone(req.body || {}));
+  }));
+  app.post('/api/developer/configuration/timezone', wrap(async (req, res) => {
+    res.json(await systemConfiguration.applyTimezone((req.body || {}).previewId));
+  }));
+  app.post('/api/developer/configuration/swap/preview', wrap(async (req, res) => {
+    res.json(await systemConfiguration.previewSwap(req.body || {}));
+  }));
+  app.post('/api/developer/configuration/swap', wrap(async (req, res) => {
+    res.json(await systemConfiguration.applySwap((req.body || {}).previewId));
+  }));
+  app.post('/api/developer/configuration/rollback', wrap(async (req, res) => {
+    res.json(await systemConfiguration.rollback((req.body || {}).backupId));
   }));
 }
 

@@ -1,6 +1,6 @@
 # RHpanel OS
 
-Panel administrasi VPS pribadi berbasis Node.js/Express dengan antarmuka ala OS mobile: file manager, terminal interaktif, process manager, package manager, aplikasi pihak ketiga (`.rpk`), homescreen yang bisa diatur, dan app Pengaturan. Versi **0.6.0**.
+Panel administrasi VPS pribadi berbasis Node.js/Express dengan antarmuka ala OS mobile: file manager, terminal interaktif, process manager, package manager, aplikasi pihak ketiga (`.rpk`), homescreen yang bisa diatur, dan app Pengaturan. Versi **0.7.0**.
 
 Dibuat untuk dipakai sendiri. Panel ini memberi akses shell ke server, jadi perlakukan token seperti password root.
 
@@ -12,7 +12,7 @@ Dibuat untuk dipakai sendiri. Panel ini memberi akses shell ke server, jadi perl
 - **Homescreen**: halaman, dock, folder, app drawer. Tahan ikon lalu geser untuk memindahkan, taruh di atas ikon lain untuk membuat folder, tarik ke tepi untuk pindah halaman.
 - **Recent ala Android**: aplikasi `.rpk` tetap hidup di background (tanpa restart saat dibuka lagi) sampai kartunya di-swipe atau melewati batas jumlah instance.
 - **Pengaturan**: tema, warna aksen, wallpaper (upload atau dari disk server), bahasa, kolom/dock, keamanan (token, pola 3×3, PIN 6–12 digit, kunci otomatis, IP terblokir, log), info sistem, ekspor/impor pengaturan.
-- **Opsi Pengembang**: info privilege host, pengelolaan service systemd, diagnostik sistem read-only, dan rules firewall inbound/outbound nftables dengan preview serta rollback aman.
+- **Opsi Pengembang**: info privilege host, pengelolaan service systemd, diagnostik sistem read-only, firewall nftables, serta inspeksi dan pengelolaan terbatas untuk sysctl, system limits, swap, hostname, dan timezone dengan preview dan rollback.
 - **Offline penuh**: semua library frontend (xterm, CodeMirror, marked, dayjs, font) disalin ke `public/vendor`, tidak ada request ke CDN.
 - **Bahasa**: Indonesia, English, dan Sunda untuk antarmuka sistem dan app bawaan. Bahasa lain bisa ditambah tanpa mengubah kode.
 

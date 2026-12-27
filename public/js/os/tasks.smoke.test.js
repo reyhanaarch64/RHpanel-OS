@@ -237,6 +237,47 @@ test('system diagnostics renders bounded polling snapshots and does not claim re
  }
 });
 
+test('system configuration page displays read-only kernel and managed settings data', async () => {
+ const rendered=[];
+ const calls=[];
+ const originalH=ctx.h, originalApi=ctx.api, originalTr=ctx.tr;
+ ctx.h=(tag,cls,text)=>{if(typeof text==='string')rendered.push(text);return mk()};
+ ctx.tr=(key)=>{rendered.push(key);return key};
+ ctx.api=async(m,u)=>{
+  calls.push(u);
+  if(u==='/developer/configuration/status')return{available:true,writable:false};
+  if(u==='/developer/configuration')return{
+   available:true,backups:[],sections:{
+    kernel:{available:true,type:'Linux',release:'6.1.0-test',architecture:'x64'},
+    sysctl:{available:true,items:[{
+     key:'vm.swappiness',available:true,activeValue:60,persistentValue:null,min:0,max:200
+    }]},
+    host:{available:true,active:'test-host',configured:'test-host'},
+    time:{available:true,timezone:'UTC',ntp:true,ntpSynchronized:true},
+    limits:{available:true,process:[{name:'Max open files',soft:'1024',hard:'4096',units:'files'}],managed:[],managedFile:'/etc/security/limits.d/99-rhpanel.conf'},
+    swap:{available:true,totalBytes:0,freeBytes:0,availableMemoryBytes:1024,items:[]},
+    modules:{available:true,items:[],truncated:false}
+   }
+  };
+  throw new Error('unexpected API: '+u);
+ };
+ try {
+  await vm.runInContext(`SETTINGS_PAGES['system-configuration'].render(document.createElement('div'))`,ctx);
+  assert.ok(calls.includes('/developer/configuration/status'));
+  assert.ok(calls.includes('/developer/configuration'));
+  for(const key of [
+   'settings.system_configuration_kernel','settings.system_configuration_sysctl',
+   'settings.system_configuration_hostname','settings.system_configuration_timezone',
+   'settings.system_configuration_limits','settings.system_configuration_swap',
+   'settings.system_configuration_modules'
+  ])assert.ok(rendered.includes(key),key+' should be visible');
+ } finally {
+  ctx.h=originalH;
+  ctx.api=originalApi;
+  ctx.tr=originalTr;
+ }
+});
+
 test('critical service restart requires typing the exact unit and sends confirmation to the backend', async () => {
  const rows=[];
  const calls=[];

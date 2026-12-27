@@ -73,9 +73,25 @@ test('developer routes expose host info and forward firewall transactions throug
     overview: async () => ({ available: true, mode: 'snapshot' }),
     logs: async (source, lines) => ({ source, lines })
   };
+  const systemConfiguration = {
+    status: async () => ({ available: true, writable: true }),
+    overview: async () => ({ available: true, sections: {} }),
+    listBackups: async () => [{ id: 'backup' }],
+    previewSysctl: async input => ({ key: input.key, previewId: 'preview' }),
+    applySysctl: async previewId => ({ previewId, applied: true }),
+    previewLimits: async input => ({ user: input.user, previewId: 'preview' }),
+    applyLimits: async previewId => ({ previewId, applied: true }),
+    previewHostname: async input => ({ hostname: input.hostname, previewId: 'preview' }),
+    applyHostname: async previewId => ({ previewId, applied: true }),
+    previewTimezone: async input => ({ timezone: input.timezone, previewId: 'preview' }),
+    applyTimezone: async previewId => ({ previewId, applied: true }),
+    previewSwap: async input => ({ action: input.action, previewId: 'preview' }),
+    applySwap: async previewId => ({ previewId, applied: true }),
+    rollback: async backupId => ({ backupId, rolledBack: true })
+  };
   const app = fakeApp();
   registerDeveloper(app, {
-    wrap, service, systemServices, systemDiagnostics,
+    wrap, service, systemServices, systemDiagnostics, systemConfiguration,
     getSystemInfo: () => ({ hostname: 'test-host', privilege: { status: 'non_root' } })
   });
   assert.equal((await app.call('GET', '/api/system/info')).body.hostname, 'test-host');
@@ -110,6 +126,42 @@ test('developer routes expose host info and forward firewall transactions throug
   assert.deepEqual((await app.call('GET', '/api/developer/diagnostics/logs?source=events&lines=25')).body, {
     source: 'events', lines: '25'
   });
+  assert.equal((await app.call('GET', '/api/developer/configuration/status')).body.writable, true);
+  assert.equal((await app.call('GET', '/api/developer/configuration')).body.available, true);
+  assert.equal((await app.call('GET', '/api/developer/configuration/backups')).body.items[0].id, 'backup');
+  assert.equal((await app.call('POST', '/api/developer/configuration/sysctl/preview', {
+    body: { key: 'vm.swappiness', value: '20' }
+  })).body.key, 'vm.swappiness');
+  assert.equal((await app.call('POST', '/api/developer/configuration/sysctl', {
+    body: { previewId: 'preview' }
+  })).body.applied, true);
+  assert.equal((await app.call('POST', '/api/developer/configuration/limits/preview', {
+    body: { user: 'app' }
+  })).body.user, 'app');
+  assert.equal((await app.call('POST', '/api/developer/configuration/limits', {
+    body: { previewId: 'preview' }
+  })).body.applied, true);
+  assert.equal((await app.call('POST', '/api/developer/configuration/hostname/preview', {
+    body: { hostname: 'panel.example' }
+  })).body.hostname, 'panel.example');
+  assert.equal((await app.call('POST', '/api/developer/configuration/hostname', {
+    body: { previewId: 'preview' }
+  })).body.applied, true);
+  assert.equal((await app.call('POST', '/api/developer/configuration/timezone/preview', {
+    body: { timezone: 'UTC' }
+  })).body.timezone, 'UTC');
+  assert.equal((await app.call('POST', '/api/developer/configuration/timezone', {
+    body: { previewId: 'preview' }
+  })).body.applied, true);
+  assert.equal((await app.call('POST', '/api/developer/configuration/swap/preview', {
+    body: { action: 'enable' }
+  })).body.action, 'enable');
+  assert.equal((await app.call('POST', '/api/developer/configuration/swap', {
+    body: { previewId: 'preview' }
+  })).body.applied, true);
+  assert.equal((await app.call('POST', '/api/developer/configuration/rollback', {
+    body: { backupId: 'backup' }
+  })).body.rolledBack, true);
 });
 
 test('wallpaper: upload, list, ambil, tolak bukan gambar/svg, hapus', async () => {

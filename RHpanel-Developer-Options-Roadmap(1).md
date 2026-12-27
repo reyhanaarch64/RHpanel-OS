@@ -142,7 +142,7 @@ Jangan mencampur chain `input`, `output`, dan `forward` dalam label UI.
 | 1 | Pengaturan, Developer Options, Network & Firewall | **Implementasikan pertama** | Selesai |
 | 2 | System Services | Menyusul | Selesai |
 | 3 | System Diagnostics & Monitoring | Menyusul | Selesai |
-| 4 | Kernel & System Configuration | Menyusul | Belum dikerjakan |
+| 4 | Kernel & System Configuration | Menyusul | Selesai |
 | 5 | Environment, Runtime & Scheduled Tasks | Menyusul | Belum dikerjakan |
 | 6 | Filesystem, Users & Permissions | Menyusul | Belum dikerjakan |
 | 7 | Advanced Controls & Hardening | Opsional/bertahap | Belum dikerjakan |
@@ -150,6 +150,8 @@ Jangan mencampur chain `input`, `output`, dan `forward` dalam label UI.
 Status diperbarui 27 Desember 2026. Fase 2 lulus 95 test; validasi pada host systemd mencakup status, daftar service, detail, dan journal secara read-only. Aksi yang mengubah service tidak dijalankan pada host; perilakunya diuji dengan mock `systemctl`.
 
 Fase 3 lulus dalam suite 102 test. Validasi host dilakukan read-only untuk snapshot CPU, memory/swap, load, disk/inode dan I/O, network, listening ports, failed services, serta log kernel/boot/event. Snapshot polling 15 detik; tidak ada service atau konfigurasi host yang diubah.
+
+Fase 4 lulus dalam suite 111 test. Validasi host read-only berhasil untuk kernel, allowlist sysctl, process limits, swap, modul kernel, hostname, dan timezone/sinkronisasi. Test perubahan memakai fixture/mock; tidak ada konfigurasi host yang diubah saat validasi.
 
 **Instruksi prioritas:** fase 0 dan fase 1 merupakan satu deliverable awal. Fase 2 dan seterusnya tidak boleh menghambat penyelesaian fase 1.
 

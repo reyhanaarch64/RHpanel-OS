@@ -31,6 +31,7 @@ const registerAuthRoutes = require('./server/routes/auth');
 const { createFirewallService } = require('./server/services/system/firewall/service');
 const { createSystemServices } = require('./server/services/system/system-services');
 const { createSystemDiagnostics } = require('./server/services/system/diagnostics');
+const { createSystemConfiguration } = require('./server/services/system/system-configuration');
 const state = require('./server/state');
 const registerPublicShares = require('./server/routes/public-shares');
 const registerProcessRoutes = require('./server/routes/processes');
@@ -163,7 +164,12 @@ const systemDiagnostics = createSystemDiagnostics({
   HttpError,
   isDeveloperEnabled: () => developerService.isDeveloperEnabled()
 });
-registerDeveloperRoutes(app, { wrap, service: developerService, systemServices, systemDiagnostics });
+const systemConfiguration = createSystemConfiguration({
+  HttpError, dataDir: config.dataDir,
+  isDeveloperEnabled: () => developerService.isDeveloperEnabled(),
+  audit: event => audit.add('system.configuration', event)
+});
+registerDeveloperRoutes(app, { wrap, service: developerService, systemServices, systemDiagnostics, systemConfiguration });
 
 const scriptJobs = registerScriptJobs(app, {
   wrap, HttpError, guard, rand, fs, os, spawn, StringDecoder, terminalSessions, stopAppBackends: apps.stopAll

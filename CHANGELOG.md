@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+- Tambah halaman Kernel & System Configuration untuk info kernel, parameter sysctl allowlist, process/system limits, status swap, kernel modules, hostname, timezone, dan sinkronisasi waktu.
+- Tambah perubahan sysctl, limits, hostname, timezone, dan swap melalui preview tervalidasi; konfigurasi persisten hanya ditulis ke file khusus yang dikelola RHpanel dengan backup dan rollback.
+- Batasi pengelolaan sysctl ke parameter bernilai numerik allowlist; limits hanya untuk akun non-root yang ada; swap hanya untuk sumber aktif atau yang tercantum di `/etc/fstab`.
+- Modul kernel tetap read-only; swapoff menolak jika memori tersedia tidak cukup, perubahan swap runtime tidak mengubah `/etc/fstab`, dan hostname/timezone menampilkan peringatan dampak.
+
 ## 0.6.0
 - Tambah halaman System Diagnostics & Monitoring read-only untuk CPU, memory/swap, load, storage/inode, I/O, network, listening ports, failed services, dan log kernel/boot/event.
 - Tambah snapshot polling 15 detik, rentang log dan jumlah baris terbatas, redaksi credential umum, label sumber/waktu, serta ringkasan kesehatan berbasis ambang sederhana.
