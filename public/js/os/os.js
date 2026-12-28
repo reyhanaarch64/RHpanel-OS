@@ -100,6 +100,13 @@ function openOSApp(app, restore = false) {
 function goOSHome() {
   closeDrawer();
   closeFolder();
+  if (ovs.length) {
+    if (ovs.some(entry => entry.dirty && entry.dirty())) {
+      osBack();
+      return;
+    }
+    closeAllOv();
+  }
   if (S.selecting) { S.selecting = false; S.sel.clear(); }
   osAppStack = [];
   suspendActiveCustom();

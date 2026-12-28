@@ -25,6 +25,30 @@ function modeFor(name, text) {
   return null;
 }
 
+async function copyEditorContent(editor) {
+  const content = editor.get();
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+      await navigator.clipboard.writeText(content);
+    } else {
+      const field = document.createElement('textarea');
+      field.value = content;
+      field.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.append(field);
+      field.focus();
+      field.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } finally { field.remove(); }
+      if (!copied) throw new Error('clipboard unavailable');
+    }
+    toast(tr('editor.content_copied'));
+    return true;
+  } catch (error) {
+    toast(tr('editor.copy_failed'), 'err');
+    return false;
+  }
+}
+
 async function openEditor(name) {
   const fp = full(name);
   const d = await run(() => api('GET', '/read?path=' + enc(fp)));
@@ -43,10 +67,13 @@ async function openEditor(name) {
   const bSet = ib('tune');
   const isMd = /\.(md|markdown)$/i.test(name);
   const bMd = isMd ? ib('visibility') : null;
+  const bCopy = ib('content_copy');
+  bCopy.title = tr('editor.copy_all');
+  bCopy.setAttribute('aria-label', tr('editor.copy_all'));
   const bSave = h('button', 'savebtn', tr('editor.simpan'));
   bSave.type = 'button';
-  if (bMd) row.append(bClose, title, bMd, bFind, bSet, bSave);
-  else row.append(bClose, title, bFind, bSet, bSave);
+  if (bMd) row.append(bClose, title, bMd, bFind, bSet, bCopy, bSave);
+  else row.append(bClose, title, bFind, bSet, bCopy, bSave);
   head.append(row);
   const find = h('div', 'findbar hidden');
   const fi = h('input');
@@ -171,6 +198,7 @@ async function openEditor(name) {
     return true;
   }
   bSave.onclick = save;
+  bCopy.onclick = () => copyEditorContent(ed);
   bClose.onclick = () => closeOv();
 
   // markdown preview (marked.js)
@@ -284,8 +312,17 @@ async function openEditor(name) {
   '{}()[]<>;:="\'/\\|&$#!?~_-+*%.,@'.split('').forEach((c, i) => addKey(c, () => ed.insert(c), i === 0 ? 'gap' : ''));
 
   const vv = window.visualViewport;
-  const fit = () => { pg.style.height = vv.height + 'px'; pg.style.top = vv.offsetTop + 'px'; ed.refresh(); };
-  if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+  const fit = () => {
+    if (window.innerHeight - vv.height > 120) {
+      pg.style.height = vv.height + 'px';
+      pg.style.top = vv.offsetTop + 'px';
+    } else {
+      pg.style.removeProperty('height');
+      pg.style.removeProperty('top');
+    }
+    ed.refresh();
+  };
+  if (vv) vv.addEventListener('resize', fit);
 
   const ask = async () => {
     const c = await dialog({
@@ -299,7 +336,7 @@ async function openEditor(name) {
     dirty: () => dirty && !discard,
     ask,
     onhide: () => {
-      if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
+      if (vv) vv.removeEventListener('resize', fit);
     }
   });
   setTimeout(() => ed.refresh(), 320);

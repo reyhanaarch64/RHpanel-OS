@@ -9,7 +9,7 @@ const mk=()=>{const el={cls:new Set(),children:[],style:{setProperty(){},removeP
 const els={};const $=s=>els[s]||(els[s]=mk());
 const posts=[];
 const ctx={toast(){},console,setTimeout,clearTimeout,setInterval:()=>0,navigator:{deviceMemory:4},performance:{},document:{addEventListener(){},createElement:()=>mk(),hidden:false,documentElement:mk()},
- caches:null,window:{},S:{view:'home',token:'t',selecting:false,sel:new Set()},$,h:(t,c,x)=>{const e=mk();if(c)e.cls.add(c);return e},ic:()=>mk(),
+ caches:null,window:{},S:{view:'home',token:'t',selecting:false,sel:new Set()},ovs:[],closeAllOv(){this.ovs.length=0},$,h:(t,c,x)=>{const e=mk();if(c)e.cls.add(c);return e},ic:()=>mk(),
  tr:k=>k,run:async f=>f(),api:async()=>({url:'/app-content/x',bridgeKey:'k1'}),chrome(){},setView(v){ctx.S.view=v},
  LS:{get:()=>'[]',set(){}},load(){},renderRecentApps(){},requestAnimationFrame:f=>f(),sheet(){},I18N:{current:()=>'id_ID',onChange(){},list:()=>[{code:'id_ID',name:'Bahasa Indonesia'},{code:'en_US',name:'English'}],setLanguage:async()=>{},errText:e=>e.message},osAppById:null,fetch:async()=>({ok:false}),URL:{createObjectURL:()=>'blob:x'}};
 ctx.window=ctx;ctx.addEventListener=()=>{};
@@ -608,6 +608,33 @@ test('launcher: render, hide/show, drop folder, dock penuh', async () => {
  run(`applyDrop({desc:{kind:'app',id:'app5'}}, {kind:'dock', index:0})`);
  assert.ok(!run(`homeState.layout.dock.includes('app5')`), 'dock penuh ditolak');
  run(`openDrawer(); renderDrawer('app'); closeDrawer();`);
+});
+
+test('home closes clean overlays and routes dirty overlays through back confirmation', () => {
+ const run=s=>vm.runInContext(s,ctx);
+ const originalCloseAll=ctx.closeAllOv;
+ const originalBack=ctx.osBack;
+ const originalView=ctx.S.view;
+ let closed=0, backed=0;
+ ctx.closeAllOv=()=>{closed++;ctx.ovs.length=0;};
+ ctx.ovs=[{dirty:()=>false}];
+ try {
+  run(`goOSHome()`);
+  assert.equal(closed,1);
+  assert.equal(ctx.S.view,'home');
+  ctx.S.view='files';
+  ctx.ovs=[{dirty:()=>true}];
+  ctx.osBack=()=>{backed++;};
+  run(`goOSHome()`);
+  assert.equal(backed,1);
+  assert.equal(closed,1);
+  assert.equal(ctx.S.view,'files');
+ } finally {
+  ctx.ovs.length=0;
+  ctx.closeAllOv=originalCloseAll;
+  ctx.osBack=originalBack;
+  ctx.S.view=originalView;
+ }
 });
 
 test('task manager: app tetap hidup, resume, evict LRU, kill dari recent', async () => {
