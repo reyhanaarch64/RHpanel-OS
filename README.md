@@ -36,11 +36,25 @@ Macro dikirim sebagai input ke PTY terminal yang aktif (`\r` adalah Enter); macr
 
 ## Instalasi
 
-Kebutuhan: Linux dengan `/proc`, Node.js 20.19+ atau 22.12+, toolchain native untuk `node-pty` (`python3`, `make`, `g++`), dan `bubblewrap` untuk scope `user` serta backend aplikasi.
+Kebutuhan: Linux dengan `/proc`, Node.js 20.19+ atau lebih baru, toolchain native untuk `node-pty` (`python3`, `clang`, `make`, `g++`), dan `bubblewrap` untuk scope `user` serta backend aplikasi. Script otomatis memasang Node.js 22 LTS jika belum memenuhi versi minimum.
+
+### Instalasi otomatis (Debian/Ubuntu)
+
+Clone repository, lalu jalankan script sebagai user biasa yang punya akses `sudo`:
+
+```bash
+git clone https://github.com/reyhanaarch64/RHpanel-OS.git rhpanel
+cd rhpanel
+sh run-panel.sh
+```
+
+Script memasang toolchain sistem, memasang Node.js 22 LTS jika Node.js 20.19+ belum tersedia, memasang dependency npm (`node-pty` termasuk), menyiapkan library frontend offline, dan membuat `panel.conf` serta token hanya jika belum ada. Script menjalankan satu proses RHpanel lewat PM2: proses yang sama melayani API, WebSocket terminal, dan frontend. Bind default tetap `127.0.0.1:9900`; gunakan reverse proxy HTTPS untuk akses luar. Jangan jalankan panel sebagai root.
+
+### Instalasi manual
 
 ```bash
 apt-get update
-apt-get install -y git openssl python3 make g++ bubblewrap
+apt-get install -y git openssl python3 clang make g++ bubblewrap
 cd rhpanel
 npm install
 npm run vendor            # salin library frontend ke public/vendor (sekali)
