@@ -19,7 +19,24 @@
 .term-instance .xterm-viewport { overscroll-behavior: contain; overflow-y: auto !important; }
 .term-instance .xterm-screen { height: 100%; }
 .term-instance .xterm-rows { line-height: normal !important; }
+.term-selectionbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 6px 10px; background: #11151c; border-top: 1px solid #252b35; flex: none; }
+.term-selection-action { min-height: 34px; padding: 0 12px; border-radius: 9px; color: #dce5ef; background: #242d39; font-size: 13px; font-weight: 600; }
+.term-selection-action:first-child { color: #fff; background: #1769bd; }
 .term-keybar { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 7px 8px; background: #11151c; border-top: 1px solid #252b35; scrollbar-width: none; flex: none; }
+.term-key-row { display: contents; }
 .term-keybar::-webkit-scrollbar { display: none; }
 .term-key { flex: none; min-width: 45px; height: 40px; padding: 0 10px; border-radius: 9px; color: #dce5ef; background: #242d39; font-family: var(--mono); font-size: 13px; font-weight: 600; text-transform: uppercase; }
 .term-key:active, .term-key.on { color: #fff; background: #1769bd; }
+@media (max-width: 700px) {
+  .term-keybar {
+    display: flex; flex-direction: column; align-items: stretch; gap: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+    padding: 2px 4px; background: rgba(17, 21, 28, .96);
+  }
+  html.terminal-keyboard-visible #termKeys {
+    position: fixed; z-index: 30; right: 0; bottom: calc(var(--terminal-keybar-inset, 0px) + env(safe-area-inset-bottom)); left: 0;
+  }
+  .term-keybar::-webkit-scrollbar { display: none; }
+  .term-key-row { display: flex; align-items: center; justify-content: space-around; gap: 0; width: max-content; min-width: 100%; height: 27px; }
+  .term-key { min-width: 0; height: 25px; padding: 0 6px; border-radius: 0; background: transparent; font-size: 12px; }
+  .term-key:active, .term-key.on { color: #73baff; background: transparent; }
+}

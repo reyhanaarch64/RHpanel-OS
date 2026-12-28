@@ -118,6 +118,7 @@ function activateWebTerminal(localId) {
   webTerminals.forEach(t => { t.host.classList.toggle('active', t === active); });
   updateTerminalTabs();
   if (active) terminalStatus(active.status);
+  updateTerminalSelectionBar(active);
   fitActiveWebTerminal();
 }
 function setTerminalStatus(t, text) {
@@ -125,12 +126,12 @@ function setTerminalStatus(t, text) {
   if (t.localId === activeWebTerminalId) terminalStatus(text);
   updateTerminalTabs();
 }
-function sendTerminalInput(data) {
+function sendTerminalInput(data, applyModifiers = true) {
   const t = activeWebTerminal();
   if (!t || !t.ws || t.ws.readyState !== WebSocket.OPEN || !t.ready) return;
   if (typeof data !== 'string' || !data.length) return;
   let payload = data;
-  if (termModifiers.ctrl || termModifiers.alt) {
+  if (applyModifiers && (termModifiers.ctrl || termModifiers.alt)) {
     const first = data.charAt(0);
     let out = '';
     if (termModifiers.alt) out += String.fromCharCode(27);
@@ -192,79 +193,283 @@ function terminalKey(key) {
     'C-R': String.fromCharCode(18),
     'C-U': String.fromCharCode(21),
     'C-K': String.fromCharCode(11),
-    'C-Y': String.fromCharCode(25)
+    'C-Y': String.fromCharCode(25),
+    F1: ESC + 'OP', F2: ESC + 'OQ', F3: ESC + 'OR', F4: ESC + 'OS',
+    F5: ESC + '[15~', F6: ESC + '[17~', F7: ESC + '[18~', F8: ESC + '[19~',
+    F9: ESC + '[20~', F10: ESC + '[21~', F11: ESC + '[23~', F12: ESC + '[24~'
   };
   if (keys[key] !== undefined) sendTerminalInput(keys[key]);
   const t = activeWebTerminal();
   if (t) try { t.term.focus(); } catch (e) {}
 }
 
-function bindTerminalTouchSelection(host, term) {
+const TERMINAL_KEY_LABELS = {
+  ESC: 'esc', TAB: 'tab', CTRL: 'ctrl', ALT: 'alt', HOME: 'home', END: 'end',
+  PGUP: 'pgup', PGDN: 'pgdn', UP: '↑', DOWN: '↓', LEFT: '←', RIGHT: '→'
+};
+const TERMINAL_KEYBAR_FALLBACK = {
+  rows: [
+    ['ESC', '@slash', '@minus', 'HOME', 'UP', 'END', 'PGUP'],
+    ['TAB', 'CTRL', 'ALT', 'LEFT', 'DOWN', 'RIGHT', 'PGDN']
+  ],
+  buttons: {
+    slash: { label: '/', action: 'text', value: '/' },
+    minus: { label: '-', action: 'text', value: '-' }
+  },
+  macros: {}
+};
+let terminalExtraKeysConfig = null;
+let terminalExtraKeysText = '';
+let terminalExtraKeysLoadError = '';
+let terminalExtraKeysLoaded = false;
+let terminalExtraKeysLoading = null;
+let terminalExtraKeysErrorShown = false;
+
+async function loadTerminalExtraKeys(force = false) {
+  if (!force && terminalExtraKeysLoaded) return terminalExtraKeysConfig;
+  if (!force && terminalExtraKeysLoading) return terminalExtraKeysLoading;
+  terminalExtraKeysLoading = (async () => {
+    try {
+      const result = await api('GET', '/terminal/config', undefined, { quiet: true });
+      terminalExtraKeysText = typeof result.text === 'string' ? result.text : '';
+      terminalExtraKeysLoadError = result.error || '';
+      terminalExtraKeysConfig = result.config || null;
+    } catch (error) {
+      terminalExtraKeysText = '';
+      terminalExtraKeysLoadError = error.message || tr('common.failed');
+      terminalExtraKeysConfig = null;
+    }
+    terminalExtraKeysLoaded = true;
+    renderTerminalKeybar();
+    return terminalExtraKeysConfig;
+  })();
+  try { return await terminalExtraKeysLoading; }
+  finally { terminalExtraKeysLoading = null; }
+}
+
+async function saveTerminalExtraKeys(payload) {
+  const result = await api('PUT', '/terminal/config', payload);
+  terminalExtraKeysText = result.text;
+  terminalExtraKeysConfig = result.config;
+  terminalExtraKeysLoadError = '';
+  terminalExtraKeysLoaded = true;
+  terminalExtraKeysErrorShown = false;
+  renderTerminalKeybar();
+  return result;
+}
+
+function terminalKeybarItems(config) {
+  return config.rows.map(row => row.map(ref => {
+    if (ref.startsWith('@')) {
+      const id = ref.slice(1);
+      const button = config.buttons[id];
+      return {
+        ...button, id, value: button.action === 'macro' ? config.macros[button.macro] : button.value,
+        type: button.action === 'key' ? 'key' : button.action === 'text' ? 'text' :
+          button.action === 'macro' ? 'macro' : button.action
+      };
+    }
+    return { label: TERMINAL_KEY_LABELS[ref] || ref.toLowerCase(), type: 'key', value: ref };
+  }));
+}
+
+function renderTerminalKeybar() {
+  const box = $('#termKeys');
+  if (!box) return;
+  box.setAttribute('aria-label', tr('settings.terminal_keybar'));
+  box.textContent = '';
+  if (!terminalExtraKeysLoaded && !terminalExtraKeysLoading) loadTerminalExtraKeys();
+  if (terminalExtraKeysLoadError && !terminalExtraKeysErrorShown && S.view === 'terminal') {
+    terminalExtraKeysErrorShown = true;
+    toast(tr('settings.terminal_config_load_error', { error: terminalExtraKeysLoadError }), 'err');
+  }
+  const rows = terminalKeybarItems(terminalExtraKeysConfig || TERMINAL_KEYBAR_FALLBACK);
+  rows.slice(0, 2).forEach((items, index) => {
+    const row = h('div', 'term-key-row');
+    row.dataset.row = String(index);
+    (Array.isArray(items) ? items : []).forEach(item => {
+      if (!item || typeof item.label !== 'string') return;
+      const button = h('button', 'term-key' + (item.type === 'key' && ['CTRL', 'ALT'].includes(item.value) ? ' modifier' : ''), item.label);
+      button.type = 'button';
+      button.dataset.action = item.type;
+      if (item.value !== undefined) button.dataset.value = item.value;
+      if (item.id) button.dataset.id = item.id;
+      button.setAttribute('aria-label', item.type === 'command' || item.type === 'macro'
+        ? tr('term.command_macro', { command: item.value })
+        : item.label);
+      if (item.type === 'key') button.dataset.key = item.value;
+      row.append(button);
+    });
+    box.append(row);
+  });
+}
+
+function updateTerminalSelectionBar(t = activeWebTerminal()) {
+  const bar = $('#termSelectionBar');
+  if (!bar) return;
+  const selected = !!t && t.localId === activeWebTerminalId &&
+    t.selectionHoldY !== null && t.selectionHoldY !== undefined;
+  bar.classList.toggle('hidden', !selected);
+}
+
+function clearTerminalSelection(t = activeWebTerminal()) {
+  if (!t) return;
+  t.selectionHoldY = null;
+  t.selectedText = '';
+  try {
+    t.term.clearSelection();
+    t.term.scrollToBottom();
+    t.term.focus();
+  } catch (e) {}
+  updateTerminalSelectionBar(t);
+}
+
+async function copyTerminalSelection() {
+  const t = activeWebTerminal();
+  if (!t) return;
+  const text = t.term.getSelection() || t.selectedText || '';
+  if (!text) {
+    toast(tr('term.no_selection_to_copy'), 'err');
+    return;
+  }
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const field = document.createElement('textarea');
+      field.value = text;
+      field.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+      document.body.append(field);
+      field.focus();
+      field.select();
+      const copied = document.execCommand('copy');
+      field.remove();
+      if (!copied) throw new Error('clipboard unavailable');
+    }
+    toast(tr('term.teks_terminal_disalin'));
+  } catch (error) {
+    toast(tr('term.copy_failed'), 'err');
+  }
+}
+
+function sendTerminalKeybarButton(button) {
+  const action = button.dataset.action;
+  let value = button.dataset.value || '';
+  if (action === 'macro' && terminalExtraKeysConfig) {
+    const def = terminalExtraKeysConfig.buttons[button.dataset.id];
+    value = def && terminalExtraKeysConfig.macros[def.macro] || '';
+  }
+  if (action === 'key') terminalKey(value);
+  else if (action === 'text') sendTerminalInput(value);
+  else if (action === 'macro') sendTerminalInput(value, false);
+  else if (action === 'copy') copyTerminalSelection();
+  else if (action === 'paste') pasteTerminalClipboard();
+}
+
+async function pasteTerminalClipboard() {
+  try {
+    if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('clipboard unavailable');
+    const text = await navigator.clipboard.readText();
+    if (text) sendTerminalInput(text, false);
+  } catch (error) {
+    toast(tr('term.paste_failed'), 'err');
+  }
+}
+
+function bindTerminalTouchSelection(host, term, terminal) {
   let timer = null;
-  let startX = 0;
-  let startY = 0;
-  let textTouchActive = false;
+  let touchStart = null;
+  let anchor = null;
+  let selecting = false;
   const cancel = () => {
     if (timer) clearTimeout(timer);
     timer = null;
   };
-  host.addEventListener('touchstart', e => {
-    cancel();
-    textTouchActive = false;
-    if (e.touches.length !== 1) return;
-    const touch = e.touches[0];
+  const getCell = touch => {
     const screen = host.querySelector('.xterm-screen');
     const rect = screen && screen.getBoundingClientRect();
-    if (!rect || !term.cols || !term.rows || !rect.width || !rect.height) return;
+    if (!rect || !term.cols || !term.rows || !rect.width || !rect.height) return null;
     const col = Math.min(term.cols - 1, Math.max(0, Math.floor((touch.clientX - rect.left) / (rect.width / term.cols))));
     const row = Math.min(term.rows - 1, Math.max(0, Math.floor((touch.clientY - rect.top) / (rect.height / term.rows))));
-    const buffer = term.buffer.active;
-    const line = buffer.getLine(buffer.viewportY + row);
-    if (!line) return;
-    let hit = line.getCell(col);
-    let hitCol = col;
-    if (hit && hit.getWidth() === 0 && col > 0) {
-      hit = line.getCell(col - 1);
-      hitCol--;
-    }
-    if (!hit || !hit.getChars() || /^\s+$/.test(hit.getChars())) return;
-    textTouchActive = true;
-    startX = touch.clientX;
-    startY = touch.clientY;
+    return { col, row, line: term.buffer.active.viewportY + row };
+  };
+  const updateSelection = point => {
+    if (!anchor || !point) return;
+    const first = Math.min(anchor.line * term.cols + anchor.col, point.line * term.cols + point.col);
+    const last = Math.max(anchor.line * term.cols + anchor.col, point.line * term.cols + point.col);
+    const firstLine = Math.floor(first / term.cols);
+    const row = firstLine - term.buffer.active.viewportY;
+    if (row < 0) return;
+    term.select(first % term.cols, row, last - first + 1);
+    terminal.selectedText = term.getSelection();
+  };
+  host.addEventListener('touchstart', e => {
+    cancel();
+    touchStart = null;
+    selecting = false;
+    anchor = null;
+    if (e.touches.length !== 1 || !e.target.closest('.xterm-screen')) return;
+    const touch = e.touches[0];
+    const point = getCell(touch);
+    if (!point) return;
+    touchStart = { x: touch.clientX, y: touch.clientY, point };
     timer = setTimeout(() => {
       timer = null;
-      const currentBuffer = term.buffer.active;
-      const currentLine = currentBuffer.getLine(currentBuffer.viewportY + row);
-      if (!currentLine) return;
-      const isWordCell = index => {
-        const cell = currentLine.getCell(index);
-        return !!cell && (cell.getWidth() === 0 || !!cell.getChars() && !/^\s+$/.test(cell.getChars()));
-      };
-      let start = hitCol;
-      let end = hitCol + 1;
-      while (start > 0 && isWordCell(start - 1)) start--;
-      while (end < term.cols && isWordCell(end)) end++;
-      term.select(start, row, end - start);
-      const selected = term.getSelection();
-      if (selected && navigator.clipboard && window.isSecureContext) {
-        try { navigator.clipboard.writeText(selected).then(() => toast(tr('term.teks_terminal_disalin'))).catch(() => {}); } catch (e) {}
-      }
-    }, 500);
+      if (!touchStart) return;
+      selecting = true;
+      anchor = touchStart.point;
+      terminal.selectionHoldY = term.buffer.active.viewportY;
+      updateSelection(anchor);
+      updateTerminalSelectionBar(terminal);
+    }, 400);
   }, { passive: true });
   host.addEventListener('touchmove', e => {
     const touch = e.touches[0];
-    if (e.touches.length !== 1 || !touch || Math.hypot(touch.clientX - startX, touch.clientY - startY) > 10) {
+    if (e.touches.length !== 1 || !touch) {
       cancel();
-      textTouchActive = false;
+      touchStart = null;
+      selecting = false;
+      return;
     }
-  }, { passive: true });
+    if (!selecting && touchStart && Math.hypot(touch.clientX - touchStart.x, touch.clientY - touchStart.y) > 10) {
+      cancel();
+      touchStart = null;
+      return;
+    }
+    if (selecting) {
+      e.preventDefault();
+      updateSelection(getCell(touch));
+    }
+  }, { passive: false });
   host.addEventListener('contextmenu', e => {
-    if (textTouchActive) e.preventDefault();
+    if (terminal.selectionHoldY !== null) e.preventDefault();
   });
-  ['touchend', 'touchcancel'].forEach(type => host.addEventListener(type, () => {
+  host.addEventListener('touchend', () => {
     cancel();
-    textTouchActive = false;
-  }, { passive: true }));
+    touchStart = null;
+    selecting = false;
+  }, { passive: true });
+  host.addEventListener('touchcancel', () => {
+    cancel();
+    touchStart = null;
+    selecting = false;
+  }, { passive: true });
+  term.onSelectionChange(() => {
+    if (term.hasSelection()) {
+      if (terminal.selectionHoldY === null) terminal.selectionHoldY = term.buffer.active.viewportY;
+      terminal.selectedText = term.getSelection();
+    } else if (!selecting) {
+      terminal.selectionHoldY = null;
+      terminal.selectedText = '';
+    }
+    updateTerminalSelectionBar(terminal);
+  });
+  term.onScroll(() => {
+    if (terminal.selectionHoldY === null) return;
+    const buffer = term.buffer.active;
+    const target = Math.min(terminal.selectionHoldY, buffer.baseY);
+    if (buffer.viewportY !== target) term.scrollToLine(target);
+  });
 }
 
 let creatingTerminal = false;
@@ -276,11 +481,13 @@ async function createWebTerminalSession(initialCmd) {
   }
   if (webTerminals.length >= 8) { toast(tr('term.maksimal_8_terminal_aktif'), 'err'); return; }
   creatingTerminal = true;
+  if (!terminalExtraKeysLoaded) await loadTerminalExtraKeys();
   const ticket = await run(() => api('POST', '/terminal-ticket', {}));
   if (!ticket) { creatingTerminal = false; return; }
   const localId = 'local-' + (++terminalSequence);
   const host = h('div', 'term-instance');
   $('#termXterm').append(host);
+  renderTerminalKeybar();
   // lineHeight 1 biar hitungan baris TUI (nano/htop/vim) pas sama tinggi sel
   const term = new window.Terminal({
     cursorBlink: true, convertEol: false, scrollback: (window.RH_SETTINGS && window.RH_SETTINGS.terminal && window.RH_SETTINGS.terminal.scrollback) || 5000, allowProposedApi: true,
@@ -296,9 +503,9 @@ async function createWebTerminalSession(initialCmd) {
   const fit = new window.FitAddon.FitAddon();
   term.loadAddon(fit);
   term.open(host);
-  bindTerminalTouchSelection(host, term);
   // tampilkan dulu biar fit dapat ukuran nyata
-  const t = { localId, label: tr('term.label', { n: terminalSequence }), host, term, fit, ws: null, status: tr('term.connecting'), ready: false, id: null, initialCmd: initialCmd || null, _lastCols: 0, _lastRows: 0, ro: null };
+  const t = { localId, label: tr('term.label', { n: terminalSequence }), host, term, fit, ws: null, status: tr('term.connecting'), ready: false, id: null, initialCmd: initialCmd || null, _lastCols: 0, _lastRows: 0, ro: null, selectionHoldY: null, selectedText: '' };
+  bindTerminalTouchSelection(host, term, t);
   webTerminals.push(t);
   activateWebTerminal(localId);
   // tunggu layout 2 frame, lalu ukur
@@ -381,7 +588,12 @@ async function createWebTerminalSession(initialCmd) {
         }, 250);
       }
     } else if (message.type === 'data') {
-      term.write(message.data);
+      term.write(message.data, () => {
+        if (t.selectionHoldY !== null) {
+          const target = Math.min(t.selectionHoldY, term.buffer.active.baseY);
+          if (term.buffer.active.viewportY !== target) term.scrollToLine(target);
+        }
+      });
     } else if (message.type === 'exit') {
       t.ready = false;
       t.ended = true;

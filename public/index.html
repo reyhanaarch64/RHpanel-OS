@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-visual">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -123,27 +123,11 @@
       <button id="termClose" class="term-action" type="button" title="Tutup terminal" data-i18n-title="ui.tutup_terminal"><span class="ms">close</span></button>
     </div>
     <div id="termXterm" class="term-xterm"></div>
-    <div id="termKeys" class="term-keybar">
-      <button class="term-key" data-key="ESC" type="button">esc</button>
-      <button class="term-key" data-key="TAB" type="button">tab</button>
-      <button class="term-key modifier" data-key="CTRL" type="button">ctrl</button>
-      <button class="term-key modifier" data-key="ALT" type="button">alt</button>
-      <button class="term-key" data-key="C-X" type="button">^x</button>
-      <button class="term-key" data-key="C-O" type="button">^o</button>
-      <button class="term-key" data-key="C-W" type="button">^w</button>
-      <button class="term-key" data-key="C-G" type="button">^g</button>
-      <button class="term-key" data-key="C-C" type="button">^c</button>
-      <button class="term-key" data-key="C-Z" type="button">^z</button>
-      <button class="term-key" data-key="C-D" type="button">^d</button>
-      <button class="term-key" data-key="HOME" type="button">home</button>
-      <button class="term-key" data-key="END" type="button">end</button>
-      <button class="term-key" data-key="PGUP" type="button">pgup</button>
-      <button class="term-key" data-key="PGDN" type="button">pgdn</button>
-      <button class="term-key" data-key="UP" type="button">↑</button>
-      <button class="term-key" data-key="DOWN" type="button">↓</button>
-      <button class="term-key" data-key="LEFT" type="button">←</button>
-      <button class="term-key" data-key="RIGHT" type="button">→</button>
+    <div id="termSelectionBar" class="term-selectionbar hidden">
+      <button id="termSelectionCopy" class="term-selection-action" type="button" data-i18n="term.copy_selection">Copy</button>
+      <button id="termSelectionDone" class="term-selection-action" type="button" data-i18n="term.follow_output">Follow output</button>
     </div>
+    <div id="termKeys" class="term-keybar" role="group" aria-label="Terminal keys"></div>
     <div id="termStatus" class="term-status" data-i18n="ui.belum_ada_terminal">belum ada terminal</div>
   </section>
 

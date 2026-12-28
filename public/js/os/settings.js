@@ -508,6 +508,315 @@ SETTINGS_PAGES.apps = {
   }
 };
 
+const TERMINAL_KEYBAR_KEYS = [
+  'ESC', 'TAB', 'CTRL', 'ALT', 'HOME', 'END', 'PGUP', 'PGDN',
+  'UP', 'DOWN', 'LEFT', 'RIGHT',
+  'C-X', 'C-O', 'C-W', 'C-G', 'C-C', 'C-D', 'C-Z', 'C-L', 'C-R', 'C-U', 'C-K', 'C-Y',
+  ...Array.from({ length: 12 }, (_, index) => 'F' + (index + 1))
+];
+let terminalKeybarEditorMode = 'gui';
+let terminalKeybarEditorLoading = false;
+function copyTerminalKeybarConfig() {
+  const config = terminalExtraKeysConfig || TERMINAL_KEYBAR_FALLBACK;
+  return JSON.parse(JSON.stringify(config));
+}
+function terminalKeybarButton(config, ref) {
+  if (!ref.startsWith('@')) return {
+    id: null, label: TERMINAL_KEY_LABELS[ref] || ref.toLowerCase(), action: 'key', value: ref
+  };
+  const id = ref.slice(1);
+  const button = config.buttons[id];
+  return {
+    ...button, id,
+    value: button.action === 'macro' ? config.macros[button.macro] : button.value
+  };
+}
+function newTerminalButtonId(config, label) {
+  const base = String(label).toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^[^a-z]+/, '').slice(0, 24) || 'button';
+  let id = base;
+  let suffix = 2;
+  while (Object.hasOwn(config.buttons, id)) id = base.slice(0, 28 - String(suffix).length) + '_' + suffix++;
+  return id;
+}
+function removeTerminalButtonIfUnused(config, ref) {
+  if (!ref.startsWith('@')) return;
+  const id = ref.slice(1);
+  if (config.rows.some(row => row.includes(ref))) return;
+  const button = config.buttons[id];
+  if (button && button.action === 'macro') {
+    const stillUsed = Object.values(config.buttons).some(item => item !== button && item.action === 'macro' && item.macro === button.macro);
+    if (!stillUsed) delete config.macros[button.macro];
+  }
+  delete config.buttons[id];
+}
+async function saveTerminalKeybarConfig(config) {
+  try {
+    await saveTerminalExtraKeys({ config });
+    renderSettings();
+  } catch (error) {
+    toast(error.message || tr('settings.terminal_keybar_invalid'), 'err');
+  }
+}
+async function changeTerminalKeybarButton(rowIndex, index) {
+  const config = copyTerminalKeybarConfig();
+  const ref = config.rows[rowIndex] && config.rows[rowIndex][index];
+  if (!ref) return;
+  const button = terminalKeybarButton(config, ref);
+  const label = await promptD(
+    tr('settings.terminal_keybar_label'), tr('settings.terminal_keybar_label_hint'),
+    button.label, tr('common.lanjut'), false, { maxLength: 12 }
+  );
+  if (label == null) return;
+  let value = button.value;
+  if (button.action === 'key') {
+    value = await chooseDialog(tr('settings.terminal_keybar_choose_key'),
+      TERMINAL_KEYBAR_KEYS.map(key => [key, key]));
+    if (!value) return;
+  } else if (button.action === 'text' || button.action === 'macro') {
+    value = await promptD(
+      button.action === 'macro'
+        ? tr('settings.terminal_keybar_command_value')
+        : tr('settings.terminal_keybar_text_value'),
+      button.action === 'macro'
+        ? tr('settings.terminal_keybar_command_warning')
+        : tr('settings.terminal_keybar_text_hint'),
+      button.action === 'macro' ? String(button.value || '').replace(/\r+$/, '') : button.value,
+      tr('common.simpan'), false, { maxLength: 256 }
+    );
+    if (value == null) return;
+  }
+  const cleanLabel = label.trim();
+  const cleanValue = button.action === 'macro' ? value.trim() : value;
+  if (!cleanLabel || cleanLabel.length > 12 || /[\0\r\n]/.test(cleanLabel) ||
+      ((button.action === 'key' || button.action === 'text' || button.action === 'macro') &&
+        (!cleanValue.length || cleanValue.length > 256 || cleanValue.includes('\0'))) ||
+      (button.action === 'macro' && /[\r\n]/.test(cleanValue))) {
+    toast(tr('settings.terminal_keybar_invalid'), 'err');
+    return;
+  }
+  const id = button.id || newTerminalButtonId(config, cleanLabel);
+  if (!button.id) config.rows[rowIndex][index] = '@' + id;
+  if (button.action === 'key' || button.action === 'text') {
+    config.buttons[id] = { label: cleanLabel, action: button.action, value: cleanValue };
+  } else if (button.action === 'macro') {
+    config.buttons[id] = { label: cleanLabel, action: 'macro', macro: button.macro || id };
+    config.macros[button.macro || id] = cleanValue + '\r';
+  } else {
+    config.buttons[id] = { label: cleanLabel, action: button.action };
+  }
+  await saveTerminalKeybarConfig(config);
+}
+function editTerminalKeybarButton(rowIndex, index) {
+  const config = copyTerminalKeybarConfig();
+  const ref = config.rows[rowIndex] && config.rows[rowIndex][index];
+  if (!ref) return;
+  const button = terminalKeybarButton(config, ref);
+  const otherRow = rowIndex === 0 ? 1 : 0;
+  sheet(button.label, [
+    {
+      label: tr('settings.terminal_keybar_edit'), icon: 'edit',
+      fn: () => changeTerminalKeybarButton(rowIndex, index)
+    },
+    ...(index > 0 ? [{
+      label: tr('settings.terminal_keybar_move_up'), icon: 'keyboard_arrow_up',
+      fn: () => {
+        [config.rows[rowIndex][index - 1], config.rows[rowIndex][index]] =
+          [config.rows[rowIndex][index], config.rows[rowIndex][index - 1]];
+        saveTerminalKeybarConfig(config);
+      }
+    }] : []),
+    ...(index < config.rows[rowIndex].length - 1 ? [{
+      label: tr('settings.terminal_keybar_move_down'), icon: 'keyboard_arrow_down',
+      fn: () => {
+        [config.rows[rowIndex][index + 1], config.rows[rowIndex][index]] =
+          [config.rows[rowIndex][index], config.rows[rowIndex][index + 1]];
+        saveTerminalKeybarConfig(config);
+      }
+    }] : []),
+    ...(config.rows[otherRow].length < 12 ? [{
+      label: tr('settings.terminal_keybar_move_other'), icon: 'swap_horiz',
+      fn: () => {
+        const [moved] = config.rows[rowIndex].splice(index, 1);
+        config.rows[otherRow].push(moved);
+        saveTerminalKeybarConfig(config);
+      }
+    }] : []),
+    {
+      label: tr('settings.terminal_keybar_remove'), icon: 'delete', red: true,
+      fn: () => {
+        config.rows[rowIndex].splice(index, 1);
+        removeTerminalButtonIfUnused(config, ref);
+        saveTerminalKeybarConfig(config);
+      }
+    }
+  ]);
+}
+async function addTerminalKeybarButton(rowIndex) {
+  const config = copyTerminalKeybarConfig();
+  if (config.rows.flat().length >= 24 || config.rows[rowIndex].length >= 12) {
+    toast(tr('settings.terminal_keybar_max'), 'err');
+    return;
+  }
+  const type = await chooseDialog(tr('settings.terminal_keybar_add'), [
+    [tr('settings.terminal_keybar_key'), 'key'],
+    [tr('settings.terminal_keybar_text'), 'text'],
+    [tr('settings.terminal_keybar_command'), 'command'],
+    [tr('settings.terminal_keybar_copy'), 'copy'],
+    [tr('settings.terminal_keybar_paste'), 'paste']
+  ]);
+  if (!type) return;
+  let value = '';
+  if (type === 'key') {
+    value = await chooseDialog(tr('settings.terminal_keybar_choose_key'),
+      TERMINAL_KEYBAR_KEYS.map(key => [key, key]));
+    if (!value) return;
+  }
+  const defaultLabel = type === 'key' ? value.toLowerCase() : '';
+  const label = await promptD(
+    tr('settings.terminal_keybar_label'),
+    tr('settings.terminal_keybar_label_hint'),
+    defaultLabel, tr('common.lanjut'), false, { maxLength: 12 }
+  );
+  if (label == null) return;
+  if (type === 'text' || type === 'command') {
+    value = await promptD(
+      type === 'command'
+        ? tr('settings.terminal_keybar_command_value')
+        : tr('settings.terminal_keybar_text_value'),
+      type === 'command'
+        ? tr('settings.terminal_keybar_command_warning')
+        : tr('settings.terminal_keybar_text_hint'),
+      '', tr('common.simpan'), false, { maxLength: 256 }
+    );
+    if (value == null) return;
+  }
+  const cleanLabel = label.trim();
+  const cleanValue = type === 'command' ? value.trim() : value;
+  if (!cleanLabel || cleanLabel.length > 12 || /[\0\r\n]/.test(cleanLabel) ||
+      ((type === 'text' || type === 'command') && (!cleanValue.length || cleanValue.length > 256 || cleanValue.includes('\0'))) ||
+      (type === 'command' && /[\r\n]/.test(cleanValue))) {
+    toast(tr('settings.terminal_keybar_invalid'), 'err');
+    return;
+  }
+  const id = newTerminalButtonId(config, cleanLabel);
+  if (type === 'key') config.buttons[id] = { label: cleanLabel, action: 'key', value: cleanValue };
+  else if (type === 'text') config.buttons[id] = { label: cleanLabel, action: 'text', value: cleanValue };
+  else if (type === 'command') {
+    config.macros[id] = cleanValue + '\r';
+    config.buttons[id] = { label: cleanLabel, action: 'macro', macro: id };
+  } else config.buttons[id] = { label: cleanLabel, action: type };
+  config.rows[rowIndex].push('@' + id);
+  await saveTerminalKeybarConfig(config);
+}
+function resetTerminalKeybar() {
+  confirmD(
+    tr('settings.terminal_keybar_reset'),
+    tr('settings.terminal_keybar_reset_confirm'),
+    tr('settings.terminal_keybar_reset'), false
+  ).then(confirmed => {
+    if (confirmed) saveTerminalKeybarConfig(JSON.parse(JSON.stringify(TERMINAL_KEYBAR_FALLBACK)));
+  });
+}
+
+function renderTerminalKeybarSettings(group) {
+  const card = group.card;
+  const modes = h('div', 'terminal-config-modes');
+  [
+    ['gui', tr('settings.terminal_config_gui')],
+    ['raw', tr('settings.terminal_config_raw')]
+  ].forEach(([mode, label]) => {
+    const button = h('button', terminalKeybarEditorMode === mode ? 'active' : '', label);
+    button.type = 'button';
+    button.onclick = () => { terminalKeybarEditorMode = mode; renderSettings(); };
+    modes.append(button);
+  });
+  card.append(modes, stNote(tr('settings.terminal_keybar_hint')));
+
+  if (!terminalExtraKeysLoaded) {
+    card.append(stNote(tr('settings.terminal_config_loading')));
+    if (!terminalKeybarEditorLoading) {
+      terminalKeybarEditorLoading = true;
+      loadTerminalExtraKeys().then(() => {
+        terminalKeybarEditorLoading = false;
+        if (S.view === 'settings') renderSettings();
+      });
+    }
+    return;
+  }
+
+  if (terminalKeybarEditorMode === 'raw') {
+    if (terminalExtraKeysLoadError) card.append(stNote(tr('settings.terminal_config_load_error', { error: terminalExtraKeysLoadError })));
+    const area = h('textarea', 'terminal-properties-editor');
+    area.value = terminalExtraKeysText;
+    area.spellcheck = false;
+    area.autocapitalize = 'off';
+    area.autocomplete = 'off';
+    area.setAttribute('aria-label', tr('settings.terminal_config_raw'));
+    card.append(area);
+    card.append(stRow({
+      icon: 'save', label: tr('settings.terminal_config_save'),
+      fn: async () => {
+        try {
+          await saveTerminalExtraKeys({ text: area.value });
+          toast(tr('settings.terminal_config_saved'));
+          renderSettings();
+        } catch (error) {
+          toast(error.message || tr('settings.terminal_keybar_invalid'), 'err');
+        }
+      }
+    }));
+    card.append(stRow({
+      icon: 'refresh', label: tr('settings.terminal_config_reload'),
+      fn: async () => {
+        terminalExtraKeysLoaded = false;
+        await loadTerminalExtraKeys(true);
+        renderSettings();
+      }
+    }));
+    return;
+  }
+
+  if (terminalExtraKeysLoadError || !terminalExtraKeysConfig) {
+    card.append(stNote(tr('settings.terminal_config_gui_unavailable')));
+    card.append(stRow({
+      icon: 'refresh', label: tr('settings.terminal_config_reload'),
+      fn: async () => {
+        terminalExtraKeysLoaded = false;
+        await loadTerminalExtraKeys(true);
+        renderSettings();
+      }
+    }));
+    return;
+  }
+
+  const config = terminalExtraKeysConfig;
+  config.rows.forEach((row, rowIndex) => {
+    card.append(stNote(tr('settings.terminal_keybar_row', { n: rowIndex + 1 })));
+    row.forEach((ref, index) => {
+      const button = terminalKeybarButton(config, ref);
+      const type = button.action === 'macro' ? 'command' : button.action;
+      const value = button.action === 'macro' ? String(button.value || '').replace(/\r+$/, '') :
+        button.value || '';
+      card.append(stRow({
+        icon: ['command', 'macro'].includes(type) ? 'terminal' : type === 'text' ? 'text_fields' : 'keyboard',
+        label: button.label,
+        sub: ['copy', 'paste'].includes(type) ? tr('settings.terminal_keybar_type_action', { value: type.toUpperCase() }) :
+          tr('settings.terminal_keybar_type_' + type, { value }),
+        chevron: true,
+        fn: () => editTerminalKeybarButton(rowIndex, index)
+      }));
+    });
+    card.append(stRow({
+      icon: 'add', label: tr('settings.terminal_keybar_add'),
+      fn: () => addTerminalKeybarButton(rowIndex)
+    }));
+  });
+  card.append(stRow({
+    icon: 'restart_alt', label: tr('settings.terminal_keybar_reset'),
+    fn: resetTerminalKeybar
+  }));
+}
+
 SETTINGS_PAGES.tools = {
   title: () => tr('settings.terminal_files'),
   render(body) {
@@ -524,6 +833,8 @@ SETTINGS_PAGES.tools = {
         }
       })
     );
+    const keybar = stGroup(tr('settings.terminal_keybar'));
+    renderTerminalKeybarSettings(keybar);
     const files = stGroup(tr('app.files'));
     files.card.append(stToggle(tr('settings.show_hidden'), s.files.showHidden, v => setSetting('files.showHidden', v)));
     const editor = stGroup(tr('settings.editor'));
@@ -531,7 +842,7 @@ SETTINGS_PAGES.tools = {
       stStepper(tr('settings.tab_size'), 2, 8, s.editor.tabSize, v => setSetting('editor.tabSize', v)),
       stToggle(tr('editor.bungkus_baris'), s.editor.wrap, v => { setSetting('editor.wrap', v); LS.set('vpsacc_wrap', v ? '1' : '0'); })
     );
-    body.append(term, files, editor, stNote(tr('settings.tools_note')));
+    body.append(term, keybar, files, editor, stNote(tr('settings.tools_note')));
   }
 };
 
@@ -2199,7 +2510,12 @@ SETTINGS_PAGES.backup = {
     g.card.append(
       stRow({ icon: 'download', label: tr('settings.export'), fn: async () => {
         const layout = await api('GET', '/layout').catch(() => ({ layout: null }));
-        const blob = new Blob([JSON.stringify({ app: 'rhpanel', version: S.sys && S.sys.version, exportedAt: new Date().toISOString(), settings: cfg(), layout: layout.layout }, null, 2)], { type: 'application/json' });
+        const terminal = await run(() => api('GET', '/terminal/config'));
+        if (!terminal) return;
+        const blob = new Blob([JSON.stringify({
+          app: 'rhpanel', version: S.sys && S.sys.version, exportedAt: new Date().toISOString(),
+          settings: cfg(), layout: layout.layout, terminalProperties: terminal.text
+        }, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
         a.download = 'rhpanel-settings.json';
@@ -2212,6 +2528,17 @@ SETTINGS_PAGES.backup = {
         let data;
         try { data = JSON.parse(await file.text()); } catch (error) { toast(tr('settings.import_invalid'), 'err'); return; }
         if (!data || data.app !== 'rhpanel' || !data.settings) { toast(tr('settings.import_invalid'), 'err'); return; }
+        if (Object.hasOwn(data, 'terminalProperties') && typeof data.terminalProperties !== 'string') {
+          toast(tr('settings.import_invalid'), 'err');
+          return;
+        }
+        if (typeof data.terminalProperties === 'string') {
+          const terminal = await run(() => saveTerminalExtraKeys({ text: data.terminalProperties }));
+          if (!terminal) return;
+        } else if (Array.isArray(data.settings.terminal && data.settings.terminal.keybar)) {
+          const terminal = await run(() => saveTerminalExtraKeys({ legacyKeybar: data.settings.terminal.keybar }));
+          if (!terminal) return;
+        }
         const saved = await run(() => api('PUT', '/settings', data.settings));
         if (!saved) return;
         window.RH_SETTINGS = saved;

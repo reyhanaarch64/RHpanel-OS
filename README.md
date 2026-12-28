@@ -1,13 +1,13 @@
 # RHpanel OS
 
-Panel administrasi VPS pribadi berbasis Node.js/Express dengan antarmuka ala OS mobile: file manager, terminal interaktif, process manager, package manager, aplikasi pihak ketiga (`.rpk`), homescreen yang bisa diatur, dan app Pengaturan. Versi **0.9.1**.
+Panel administrasi VPS pribadi berbasis Node.js/Express dengan antarmuka ala OS mobile: file manager, terminal interaktif, process manager, package manager, aplikasi pihak ketiga (`.rpk`), homescreen yang bisa diatur, dan app Pengaturan. Versi **0.10.0**.
 
 Dibuat untuk dipakai sendiri. Panel ini memberi akses shell ke server, jadi perlakukan token seperti password root.
 
 ## Fitur
 
 - **File manager**: jelajah, edit (CodeMirror, mode bahasa dimuat sesuai kebutuhan), unggah, zip/ekstrak, izin akses, publikasi file/folder lewat link publik.
-- **Terminal**: banyak sesi, xterm.js lewat WebSocket + PTY.
+- **Terminal**: banyak sesi, xterm.js lewat WebSocket + PTY; keybar mobile dua baris yang naik mengikuti keyboard, function key dan macro yang bisa dikustomisasi, serta seleksi yang bisa disalin saat output streaming.
 - **Processes** dan **Packages** (apt/dpkg).
 - **Homescreen**: halaman, dock, folder, app drawer. Tahan ikon lalu geser untuk memindahkan, taruh di atas ikon lain untuk membuat folder, tarik ke tepi untuk pindah halaman.
 - **Recent ala Android**: aplikasi `.rpk` tetap hidup di background (tanpa restart saat dibuka lagi) sampai kartunya di-swipe atau melewati batas jumlah instance.
@@ -15,6 +15,24 @@ Dibuat untuk dipakai sendiri. Panel ini memberi akses shell ke server, jadi perl
 - **Opsi Pengembang**: info privilege host, pengelolaan service systemd, diagnostik sistem read-only, firewall nftables, konfigurasi sysctl/system limits/swap/hostname/timezone, serta inspector environment, runtime/compiler, shared libraries, cron, dan systemd timer.
 - **Offline penuh**: semua library frontend (xterm, CodeMirror, marked, dayjs, font) disalin ke `public/vendor`, tidak ada request ke CDN.
 - **Bahasa**: Indonesia, English, dan Sunda untuk antarmuka sistem dan app bawaan. Bahasa lain bisa ditambah tanpa mengubah kode.
+
+### Konfigurasi extra keys terminal
+
+Keybar terminal dikonfigurasi lewat `terminal.properties` di `data_dir` (nilai `data_dir` dari `panel.conf`). File ini dibuat otomatis; konfigurasi keybar lama dari `settings.json` diimpor satu kali bila file belum ada. Ubah tombol lewat GUI Editor atau Raw Edit di Pengaturan > Terminal dan file. Keduanya membaca dan menyimpan file yang sama.
+
+Setiap nilai properties berupa JSON satu baris. `extra-keys` menentukan dua baris dan urutannya; key bawaan ditulis langsung, sedangkan tombol kustom direferensikan dengan `@id`. Contoh:
+
+```properties
+# Terminal Extra Keys Configuration
+extra-keys = [["ESC","CTRL","ALT","TAB","UP"],["LEFT","DOWN","RIGHT","HOME","END","@clear","@copy","@paste","@f1"]]
+macro.clear = "clear\r"
+button.clear = {"label":"CLEAR","action":"macro","macro":"clear"}
+button.copy = {"label":"COPY","action":"copy"}
+button.paste = {"label":"PASTE","action":"paste"}
+button.f1 = {"label":"F1","action":"key","value":"F1"}
+```
+
+Macro dikirim sebagai input ke PTY terminal yang aktif (`\r` adalah Enter); macro tidak dijalankan oleh server. Key dan aksi button divalidasi. Konfigurasi rusak ditolak tanpa menimpa file, dan Raw Edit tetap tersedia untuk memperbaikinya.
 
 ## Instalasi
 
