@@ -23,6 +23,7 @@ const { CredentialStore } = require('./server/lib/credentials');
 const { createAudit } = require('./server/lib/audit');
 const { ensureDir } = require('./server/lib/store');
 const registerPrefsRoutes = require('./server/routes/prefs');
+const registerTerminalConfigRoutes = require('./server/routes/terminal-config');
 const registerWallpaperRoutes = require('./server/routes/wallpapers');
 const registerLangRoutes = require('./server/routes/lang');
 const registerSecurityRoutes = require('./server/routes/security');
@@ -153,7 +154,8 @@ const apps = registerAppRoutes(app, {
   wrap, HttpError, guard, fs, fsp, path, crypto, spawn, describe, MAX_READ, extract,
   appsDir: config.appsDir, storageQuotaMB: config.storageQuotaMB
 });
-registerPrefsRoutes(app, { wrap, dataDir: config.dataDir });
+const ensureTerminalConfig = registerTerminalConfigRoutes(app, { wrap, HttpError, dataDir: config.dataDir });
+registerPrefsRoutes(app, { wrap, dataDir: config.dataDir, ensureTerminalConfig });
 registerWallpaperRoutes(app, { wrap, HttpError, guard, dataDir: config.dataDir });
 registerSecurityRoutes(app, { wrap, HttpError, auth, audit, config, state, appRoot: __dirname });
 const developerService = createFirewallService({ dataDir: config.dataDir, panelPort: PORT, HttpError });

@@ -66,7 +66,12 @@ function wire() {
   $('#procSort').addEventListener('change', renderProcesses);
   $('#procList').addEventListener('click', e => { const row = e.target.closest('[data-process-pid]'); if (row) { const proc = processData.find(p => p.pid === Number(row.dataset.processPid)); if (proc) processDetail(proc); } });
   document.querySelectorAll('.proc-filter').forEach(b => b.onclick = () => { processFilter = b.dataset.filter; document.querySelectorAll('.proc-filter').forEach(x => x.classList.toggle('active', x === b)); renderProcesses(); });
-  $('#termKeys').addEventListener('click', e => { const b = e.target.closest('[data-key]'); if (b) terminalKey(b.dataset.key); });
+  $('#termKeys').addEventListener('click', e => {
+    const b = e.target.closest('.term-key');
+    if (b) sendTerminalKeybarButton(b);
+  });
+  $('#termSelectionCopy').onclick = copyTerminalSelection;
+  $('#termSelectionDone').onclick = () => clearTerminalSelection();
   $('#sbCopy').onclick = () => opClip('copy', [...S.sel]);
   $('#sbCut').onclick = () => opClip('move', [...S.sel]);
   $('#sbZip').onclick = () => opZip([...S.sel]);

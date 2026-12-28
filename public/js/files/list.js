@@ -133,6 +133,7 @@ function setView(view) {
   chrome();
   if (processPollTimer) { clearInterval(processPollTimer); processPollTimer = null; }
   if (view === 'terminal') {
+    renderTerminalKeybar();
     if (!webTerminals.length) createWebTerminalSession();
     else {
       fitActiveWebTerminal();

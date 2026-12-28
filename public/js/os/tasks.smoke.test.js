@@ -23,6 +23,7 @@ vm.runInContext(fs.readFileSync(require('path').join(__dirname,'launcher.js'),'u
 ctx.enc=encodeURIComponent;ctx.fmtSize=n=>n+'B';ctx.promptD=async()=>null;ctx.confirmD=async()=>false;ctx.doLogout=()=>{};ctx.themeName=()=>'Auto';ctx.themeIcon=()=>'x';ctx.themeSheet=()=>{};
 vm.runInContext(fs.readFileSync(require('path').join(__dirname,'apps.js'),'utf8'),ctx);
 vm.runInContext(fs.readFileSync(require('path').join(__dirname,'settings.js'),'utf8'),ctx);
+vm.runInContext(fs.readFileSync(require('path').join(__dirname,'..','terminal','sessions.js'),'utf8'),ctx);
 vm.runInContext(fs.readFileSync(require('path').join(__dirname,'..','files','actions.js'),'utf8'),ctx);
 vm.runInContext(`installedOSApps=[1,2,3,4,5,6].map(n=>({id:'app'+n,name:'App'+n}));`,ctx);
 
@@ -46,6 +47,113 @@ test('settings: semua halaman render tanpa error, setSetting menerapkan perubaha
  assert.equal(run(`cfg().fontScale`),1.2);
  run(`renderPublicApp([{name:'a.txt',type:'file',active:true,exists:true,size:3,hits:1,path:'/a.txt',url:'u'}])`);
  assert.ok(calls.some(c=>c==='GET /security'));
+});
+
+test('terminal keybar renders properties rows and sends keys, text, and macros', () => {
+ const sent=[];
+ const originalH=ctx.h, originalWebSocket=ctx.WebSocket;
+ ctx.h=(tag,cls,text)=>{
+  const element=mk();
+  if(cls)element.cls.add(cls);
+  if(typeof text==='string')element._label=text;
+  return element;
+ };
+ ctx.WebSocket={OPEN:1};
+ ctx.terminalWs={readyState:1,send:message=>sent.push(JSON.parse(message))};
+ vm.runInContext(`terminalExtraKeysConfig={
+  rows:[['F1','@ls'],['@slash']],
+  buttons:{ls:{label:'ls',action:'macro',macro:'ls'},slash:{label:'/',action:'text',value:'/'}},
+  macros:{ls:'ls\\r'}
+ }; terminalExtraKeysLoaded=true; terminalExtraKeysLoadError='';`,ctx);
+ try {
+  vm.runInContext('renderTerminalKeybar()',ctx);
+  const rows=ctx.$('#termKeys').children;
+  assert.equal(rows.length,2);
+  assert.equal(rows[0].children[0].dataset.key,'F1');
+  assert.equal(rows[0].children[1].dataset.action,'macro');
+  assert.equal(rows[1].children[0].dataset.action,'text');
+  vm.runInContext(`webTerminals.splice(0); webTerminals.push({localId:'keybar-test',ws:terminalWs,ready:true,term:{focus(){}}}); activeWebTerminalId='keybar-test'; termModifiers={ctrl:false,alt:false};`,ctx);
+  vm.runInContext(`sendTerminalKeybarButton({dataset:{action:'key',value:'F1'}})`,ctx);
+  vm.runInContext(`sendTerminalKeybarButton({dataset:{action:'text',value:'/'}})`,ctx);
+  vm.runInContext(`sendTerminalKeybarButton({dataset:{action:'macro',id:'ls'}})`,ctx);
+  assert.deepEqual(sent.map(message=>message.data),['\u001bOP','/','ls\r']);
+ } finally {
+  vm.runInContext('webTerminals.splice(0); activeWebTerminalId=null;',ctx);
+  ctx.h=originalH;
+  ctx.WebSocket=originalWebSocket;
+  delete ctx.terminalWs;
+  vm.runInContext('terminalExtraKeysConfig=null; terminalExtraKeysLoaded=false;',ctx);
+ }
+});
+
+test('terminal settings expose GUI and raw modes with the default keybar', async () => {
+ const rows=[];
+ const originalRow=ctx.stRow;
+ ctx.stRow=row=>{rows.push(row);return mk()};
+ try {
+  vm.runInContext(`terminalExtraKeysLoaded=true; terminalExtraKeysConfig=JSON.parse(JSON.stringify(TERMINAL_KEYBAR_FALLBACK)); terminalExtraKeysLoadError=''; terminalKeybarEditorMode='gui';`,ctx);
+  await vm.runInContext(`SETTINGS_PAGES.tools.render(document.createElement('div'))`,ctx);
+  assert.ok(rows.some(row=>row.label==='esc'));
+  assert.ok(rows.some(row=>row.label==='pgdn'));
+  assert.equal(rows.filter(row=>row.label==='settings.terminal_keybar_add').length,2);
+  assert.ok(rows.some(row=>row.label==='settings.terminal_keybar_reset'));
+ } finally {
+  ctx.stRow=originalRow;
+ }
+});
+
+test('terminal touch selection starts at the touched cell and holds the viewport during output scroll', async () => {
+ const handlers={};
+ const scrolls=[];
+ const selections=[];
+ const screen={getBoundingClientRect:()=>({left:0,top:0,width:800,height:240})};
+ const host={
+  querySelector:()=>screen,
+  addEventListener:(name,fn)=>{handlers[name]=fn}
+ };
+ let selectionChange=()=>{};
+ let scrollChange=()=>{};
+ let selected=false;
+ const term={
+  cols:80,rows:24,
+  buffer:{active:{viewportY:3,baseY:20}},
+  onSelectionChange:fn=>{selectionChange=fn},
+  onScroll:fn=>{scrollChange=fn},
+  select:(col,row,length)=>{selections.push([col,row,length]);selected=true;selectionChange()},
+  hasSelection:()=>selected,
+  getSelection:()=>selected?'selected text':'',
+  scrollToLine:line=>{scrolls.push(line);term.buffer.active.viewportY=line},
+  scrollToBottom:()=>{term.buffer.active.viewportY=term.buffer.active.baseY},
+  clearSelection:()=>{selected=false;selectionChange()},
+  focus:()=>{}
+ };
+ const terminal={localId:'selection-test',term,selectionHoldY:null,selectedText:''};
+ ctx.selectionHost=host;
+ ctx.selectionTerm=term;
+ ctx.selectionTerminal=terminal;
+ try {
+  vm.runInContext('activeWebTerminalId="selection-test"; bindTerminalTouchSelection(selectionHost,selectionTerm,selectionTerminal)',ctx);
+  const target={closest:()=>true};
+  handlers.touchstart({touches:[{clientX:15,clientY:15}],target});
+  await new Promise(resolve=>setTimeout(resolve,420));
+  assert.deepEqual(selections[0],[1,1,1]);
+  handlers.touchmove({
+   touches:[{clientX:45,clientY:25}],
+   preventDefault(){this.prevented=true}
+  });
+  assert.deepEqual(selections.at(-1),[1,1,84]);
+  assert.equal(terminal.selectedText,'selected text');
+  term.buffer.active.viewportY=7;
+  scrollChange();
+  assert.equal(term.buffer.active.viewportY,3);
+  vm.runInContext('clearTerminalSelection(selectionTerminal); activeWebTerminalId=null',ctx);
+  assert.equal(term.buffer.active.viewportY,term.buffer.active.baseY);
+ } finally {
+  delete ctx.selectionHost;
+  delete ctx.selectionTerm;
+  delete ctx.selectionTerminal;
+  vm.runInContext('activeWebTerminalId=null',ctx);
+ }
 });
 
 test('runtime tasks page renders masked environment values and scheduled tasks', async () => {

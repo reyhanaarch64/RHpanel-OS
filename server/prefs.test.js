@@ -25,6 +25,13 @@ test('settings: wallpaper id valid diterima', () => {
   assert.equal(normalizeSettings({ wallpaper: { id: 'abcdef0123456789.webp' } }).wallpaper.id, 'abcdef0123456789.webp');
 });
 
+test('settings: terminal keybar is no longer stored in settings.json', () => {
+  const settings = normalizeSettings({ terminal: { keybar: [
+    [{ label: 'F1', type: 'key', value: 'F1' }]
+  ] } });
+  assert.equal('keybar' in settings.terminal, false);
+});
+
 test('layout: id ganda dan item rusak dibersihkan', () => {
   const l = normalizeLayout({
     cols: 10,

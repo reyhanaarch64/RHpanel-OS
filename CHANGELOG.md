@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0
+- Perbaiki seleksi terminal mobile dengan long-press pada posisi karakter yang disentuh, drag untuk memperluas seleksi, aksi salin, dan viewport yang tetap saat output terus masuk.
+- Ganti toolbar terminal dengan keybar dua baris ala Termux di mobile; bar mengikuti keyboard virtual. Tambahkan `terminal.properties`, GUI Editor/Raw Edit, key, function key, potongan teks, macro, aksi clipboard, pengurutan, dan migrasi keybar lama.
+
 ## 0.9.1
 - Perbaiki layar Opsi Pengembang yang kosong karena halaman membaca timestamp dari variabel yang tidak tersedia.
 - Pindahkan tombol refresh informasi filesystem dari halaman Opsi Pengembang ke halaman Filesystem.

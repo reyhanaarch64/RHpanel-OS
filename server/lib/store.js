@@ -25,4 +25,16 @@ async function writeJsonAtomic(file, value) {
   await fs.promises.rename(tmp, file);
 }
 
-module.exports = { ensureDir, readJson, writeJsonAtomic };
+async function writeTextAtomic(file, text) {
+  await ensureDir(path.dirname(file));
+  const tmp = file + '.' + crypto.randomBytes(4).toString('hex') + '.tmp';
+  try {
+    await fs.promises.writeFile(tmp, text, { mode: 0o600 });
+    await fs.promises.rename(tmp, file);
+  } catch (error) {
+    await fs.promises.rm(tmp, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+module.exports = { ensureDir, readJson, writeJsonAtomic, writeTextAtomic };
