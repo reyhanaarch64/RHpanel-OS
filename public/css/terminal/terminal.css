@@ -19,9 +19,11 @@
 .term-instance .xterm-viewport { overscroll-behavior: contain; overflow-y: auto !important; }
 .term-instance .xterm-screen { height: 100%; }
 .term-instance .xterm-rows { line-height: normal !important; }
-.term-selectionbar { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 6px 10px; background: #11151c; border-top: 1px solid #252b35; flex: none; }
-.term-selection-action { min-height: 34px; padding: 0 12px; border-radius: 9px; color: #dce5ef; background: #242d39; font-size: 13px; font-weight: 600; }
-.term-selection-action:first-child { color: #fff; background: #1769bd; }
+.term-selection-handles { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.term-selection-handle { position: absolute; width: 24px; height: 24px; padding: 0; transform: translate(-50%, -50%); border: 0; background: transparent; touch-action: none; pointer-events: auto; }
+.term-selection-handle::before { content: ""; position: absolute; top: 0; left: 11px; width: 2px; height: 10px; background: #58a6ff; }
+.term-selection-handle::after { content: ""; position: absolute; top: 7px; left: 5px; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid #080a0f; border-radius: 50%; background: #58a6ff; }
+.term-selection-copy { position: absolute; width: 72px; height: 30px; padding: 0 8px; border: 1px solid #39485a; border-radius: 8px; color: #fff; background: #202a36; font-size: 12px; font-weight: 600; pointer-events: auto; }
 .term-keybar { display: flex; align-items: center; gap: 6px; overflow-x: auto; padding: 7px 8px; background: #11151c; border-top: 1px solid #252b35; scrollbar-width: none; flex: none; }
 .term-key-row { display: contents; }
 .term-keybar::-webkit-scrollbar { display: none; }
