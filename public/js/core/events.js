@@ -70,8 +70,6 @@ function wire() {
     const b = e.target.closest('.term-key');
     if (b) sendTerminalKeybarButton(b);
   });
-  $('#termSelectionCopy').onclick = copyTerminalSelection;
-  $('#termSelectionDone').onclick = () => clearTerminalSelection();
   $('#sbCopy').onclick = () => opClip('copy', [...S.sel]);
   $('#sbCut').onclick = () => opClip('move', [...S.sel]);
   $('#sbZip').onclick = () => opZip([...S.sel]);

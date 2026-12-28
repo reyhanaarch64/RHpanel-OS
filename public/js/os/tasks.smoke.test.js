@@ -108,8 +108,29 @@ test('terminal touch selection starts at the touched cell and holds the viewport
  const selections=[];
  const screen={getBoundingClientRect:()=>({left:0,top:0,width:800,height:240})};
  const host={
+  children:[],
   querySelector:()=>screen,
+  getBoundingClientRect:()=>({left:0,top:0,width:800,height:240}),
+  append(...nodes){this.children.push(...nodes)},
   addEventListener:(name,fn)=>{handlers[name]=fn}
+ };
+ const originalCreateElement=ctx.document.createElement;
+ const originalSetTimeout=ctx.setTimeout;
+ const originalClearTimeout=ctx.clearTimeout;
+ const originalClipboard=ctx.navigator.clipboard;
+ const originalSecureContext=ctx.isSecureContext;
+ const copied=[];
+ let beginLongPress=null;
+ ctx.setTimeout=(fn,delay,...args)=>delay===400?(beginLongPress=fn,1):originalSetTimeout(fn,delay,...args);
+ ctx.clearTimeout=id=>id===1?undefined:originalClearTimeout(id);
+ ctx.navigator.clipboard={writeText:text=>{copied.push(text);return Promise.resolve()}};
+ ctx.isSecureContext=true;
+ ctx.document.createElement=tag=>{
+  const element=mk();
+  element.tagName=tag;
+  element.listeners={};
+  element.addEventListener=(name,fn)=>{element.listeners[name]=fn};
+  return element;
  };
  let selectionChange=()=>{};
  let scrollChange=()=>{};
@@ -127,31 +148,63 @@ test('terminal touch selection starts at the touched cell and holds the viewport
   clearSelection:()=>{selected=false;selectionChange()},
   focus:()=>{}
  };
- const terminal={localId:'selection-test',term,selectionHoldY:null,selectedText:''};
+ const terminal={localId:'selection-test',host,term,selectionHoldY:null,selectedText:'',selectionAnchor:null,selectionFocus:null};
  ctx.selectionHost=host;
  ctx.selectionTerm=term;
  ctx.selectionTerminal=terminal;
  try {
   vm.runInContext('activeWebTerminalId="selection-test"; bindTerminalTouchSelection(selectionHost,selectionTerm,selectionTerminal)',ctx);
-  const target={closest:()=>true};
+  const target={closest:selector=>selector==='.xterm-screen'};
   handlers.touchstart({touches:[{clientX:15,clientY:15}],target});
-  await new Promise(resolve=>setTimeout(resolve,420));
+  assert.equal(typeof beginLongPress,'function');
+  beginLongPress();
   assert.deepEqual(selections[0],[1,1,1]);
+  assert.ok(terminal.selectionHandles);
+  assert.equal(terminal.selectionHandles.classList.contains('hidden'),false);
+  assert.equal(terminal.selectionCopyButton.style.top,'4px');
+  await terminal.selectionCopyButton.listeners.click({stopPropagation(){}});
+  assert.deepEqual(copied,['selected text']);
   handlers.touchmove({
    touches:[{clientX:45,clientY:25}],
    preventDefault(){this.prevented=true}
   });
   assert.deepEqual(selections.at(-1),[1,1,84]);
   assert.equal(terminal.selectedText,'selected text');
+  terminal.selectionStartHandle.listeners.touchstart({
+   touches:[{clientX:15,clientY:15}],
+   preventDefault(){},
+   stopPropagation(){}
+  });
+  handlers.touchmove({
+   touches:[{clientX:5,clientY:5}],
+   preventDefault(){}
+  });
+  assert.deepEqual(selections.at(-1),[0,0,165]);
+  handlers.touchend();
   term.buffer.active.viewportY=7;
   scrollChange();
   assert.equal(term.buffer.active.viewportY,3);
+  selected=false;
+  selectionChange();
+  assert.equal(terminal.selectedText,'selected text');
+  term.buffer.active.viewportY=7;
+  vm.runInContext('retainTerminalSelection(selectionTerminal)',ctx);
+  assert.equal(term.buffer.active.viewportY,3);
+  assert.equal(selected,true);
+  assert.deepEqual(selections.at(-1),[0,0,165]);
   vm.runInContext('clearTerminalSelection(selectionTerminal); activeWebTerminalId=null',ctx);
   assert.equal(term.buffer.active.viewportY,term.buffer.active.baseY);
+  assert.equal(terminal.selectionHandles.classList.contains('hidden'),true);
  } finally {
   delete ctx.selectionHost;
   delete ctx.selectionTerm;
   delete ctx.selectionTerminal;
+  ctx.document.createElement=originalCreateElement;
+  ctx.setTimeout=originalSetTimeout;
+  ctx.clearTimeout=originalClearTimeout;
+  ctx.navigator.clipboard=originalClipboard;
+  if(originalSecureContext===undefined)delete ctx.isSecureContext;
+  else ctx.isSecureContext=originalSecureContext;
   vm.runInContext('activeWebTerminalId=null',ctx);
  }
 });
