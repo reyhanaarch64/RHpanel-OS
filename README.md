@@ -50,6 +50,8 @@ sh run-panel.sh
 
 Script memasang toolchain sistem, memasang Node.js 22 LTS jika Node.js 20.19+ belum tersedia, memasang dependency npm (`node-pty` termasuk), menyiapkan library frontend offline, dan membuat `panel.conf` serta token hanya jika belum ada. Script menjalankan satu proses RHpanel lewat PM2: proses yang sama melayani API, WebSocket terminal, dan frontend. Bind default tetap `127.0.0.1:9900`; gunakan reverse proxy HTTPS untuk akses luar. Jangan jalankan panel sebagai root.
 
+Kalau memang ingin menjalankan panel dengan hak root, masuk sebagai root lalu jalankan `sh run-panel.sh --root`. Mode ini menolak jalan tanpa argumen eksplisit, memakai `scope = full` hanya untuk `panel.conf` baru, dan tidak mengubah konfigurasi yang sudah ada. Panel root bisa mengubah seluruh sistem; gunakan hanya jika paham risikonya, jaga token seperti password root, dan jangan expose port panel langsung ke internet.
+
 ### Instalasi manual
 
 ```bash

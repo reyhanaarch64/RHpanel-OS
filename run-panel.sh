@@ -3,7 +3,7 @@ set -eu
 
 PROJECT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 APP_NAME=rhpanel
-RUN_USER=$(id -un)
+ROOT_MODE=0
 
 fail() {
   printf 'run-panel: %s\n' "$*" >&2
@@ -14,21 +14,57 @@ say() {
   printf '\n==> %s\n' "$*"
 }
 
-if [ "$(id -u)" -eq 0 ]; then
-  fail "jalankan sebagai user biasa yang punya sudo, bukan sebagai root"
+usage() {
+  printf 'pemakaian: sh run-panel.sh [--root]\n'
+  printf '  --root  jalankan RHpanel sebagai root dengan akses filesystem penuh\n'
+}
+
+if [ "$#" -gt 1 ]; then
+  usage >&2
+  exit 2
+fi
+if [ "$#" -eq 1 ]; then
+  case "$1" in
+    --root) ROOT_MODE=1 ;;
+    --help|-h) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
 fi
 if [ ! -f /etc/debian_version ] || ! command -v apt-get >/dev/null 2>&1; then
   fail "script ini mendukung Debian/Ubuntu dan turunan yang memakai apt"
 fi
-if ! command -v sudo >/dev/null 2>&1; then
-  fail "sudo belum tersedia; pasang sudo atau jalankan langkah instalasi manual dari README"
+
+if [ "$(id -u)" -eq 0 ]; then
+  [ "$ROOT_MODE" -eq 1 ] || fail "untuk mode root, jalankan dengan argumen --root"
+  RUN_USER=root
+  HOME=$(getent passwd root | awk -F: '{print $6}')
+  [ -n "$HOME" ] || fail "gagal menentukan home directory root"
+  export HOME
+else
+  [ "$ROOT_MODE" -eq 0 ] || fail "--root harus dijalankan dari shell root"
+  RUN_USER=$(id -un)
+  if ! command -v sudo >/dev/null 2>&1; then
+    fail "sudo belum tersedia; pasang sudo atau jalankan langkah instalasi manual dari README"
+  fi
+  sudo -v
 fi
 
-sudo -v
+as_root() {
+  if [ "$(id -u)" -eq 0 ]; then
+    "$@"
+  else
+    sudo "$@"
+  fi
+}
+
+if [ "$ROOT_MODE" -eq 1 ]; then
+  printf 'PERINGATAN: RHpanel akan berjalan sebagai root dan dapat mengubah seluruh sistem.\n'
+  printf 'Akseskan hanya melalui localhost/reverse proxy HTTPS dan lindungi token login.\n'
+fi
 
 say "memasang toolchain dan utilitas sistem"
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl gnupg openssl python3 clang make g++ bubblewrap
+as_root apt-get update
+as_root apt-get install -y ca-certificates curl gnupg openssl python3 clang make g++ bubblewrap
 
 node_supported() {
   command -v node >/dev/null 2>&1 &&
@@ -54,12 +90,12 @@ if ! node_supported; then
 
   curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key -o "$TMP_DIR/nodesource-key.asc"
   gpg --dearmor --output "$TMP_DIR/nodesource-keyring.gpg" "$TMP_DIR/nodesource-key.asc"
-  sudo install -d -m 0755 /usr/share/keyrings
-  sudo install -m 0644 "$TMP_DIR/nodesource-keyring.gpg" /usr/share/keyrings/rhpanel-nodesource.gpg
+  as_root install -d -m 0755 /usr/share/keyrings
+  as_root install -m 0644 "$TMP_DIR/nodesource-keyring.gpg" /usr/share/keyrings/rhpanel-nodesource.gpg
   printf 'Types: deb\nURIs: https://deb.nodesource.com/node_22.x\nSuites: nodistro\nComponents: main\nArchitectures: %s\nSigned-By: /usr/share/keyrings/rhpanel-nodesource.gpg\n' "$architecture" > "$TMP_DIR/nodesource.sources"
-  sudo install -m 0644 "$TMP_DIR/nodesource.sources" /etc/apt/sources.list.d/rhpanel-nodesource.sources
-  sudo apt-get update
-  sudo apt-get install -y nodejs
+  as_root install -m 0644 "$TMP_DIR/nodesource.sources" /etc/apt/sources.list.d/rhpanel-nodesource.sources
+  as_root apt-get update
+  as_root apt-get install -y nodejs
   PATH="/usr/bin:/bin:$PATH"
   export PATH
   node_supported || fail "Node.js 20.19+ dan npm belum tersedia setelah instalasi"
@@ -68,7 +104,11 @@ fi
 say "menyiapkan konfigurasi default tanpa menimpa konfigurasi yang sudah ada"
 cd "$PROJECT_DIR"
 if [ ! -f panel.conf ]; then
-  cp panel.conf.example panel.conf
+  if [ "$ROOT_MODE" -eq 1 ]; then
+    sed 's/^scope = user$/scope = full/' panel.conf.example > panel.conf
+  else
+    cp panel.conf.example panel.conf
+  fi
 fi
 umask 077
 if [ ! -s token.txt ]; then
@@ -86,7 +126,7 @@ if ! command -v pm2 >/dev/null 2>&1; then
   if [ -w "$global_prefix" ]; then
     npm install --global pm2
   else
-    sudo "$(command -v npm)" install --global pm2
+    as_root "$(command -v npm)" install --global pm2
   fi
 fi
 
@@ -96,7 +136,6 @@ if [ -z "$PM2_BIN" ]; then
 fi
 [ -x "$PM2_BIN" ] || fail "PM2 tidak ditemukan setelah instalasi"
 
-say "menjalankan backend dan frontend RHpanel lewat PM2"
 process_state=$(
   "$PM2_BIN" jlist |
     node -e '
@@ -116,13 +155,40 @@ process_state=$(
 )
 
 case "$process_state" in
-  same) "$PM2_BIN" restart "$APP_NAME" --update-env ;;
+  same) APP_ACTION=restart ;;
   conflict) fail "PM2 sudah punya app bernama $APP_NAME dari lokasi lain; hentikan atau ganti namanya dahulu" ;;
-  *) "$PM2_BIN" start "$PROJECT_DIR/index.js" --name "$APP_NAME" --cwd "$PROJECT_DIR" ;;
+  *)
+    panel_bind=$(awk -F= '/^[[:space:]]*bind[[:space:]]*=/ { gsub(/[[:space:]]/, "", $2); print $2; exit }' panel.conf)
+    panel_port=$(awk -F= '/^[[:space:]]*port[[:space:]]*=/ { gsub(/[[:space:]]/, "", $2); print $2; exit }' panel.conf)
+    panel_bind=${panel_bind:-127.0.0.1}
+    panel_port=${panel_port:-9900}
+    if ! node - "$panel_bind" "$panel_port" <<'NODE'
+const net = require('net');
+const [, , host, rawPort] = process.argv;
+const server = net.createServer();
+server.once('error', () => process.exit(1));
+server.listen(Number(rawPort), host, () => server.close(() => process.exit(0)));
+NODE
+    then
+      fail "alamat $panel_bind:$panel_port tidak bisa dipakai; hentikan service yang memakai port itu atau periksa panel.conf"
+    fi
+    APP_ACTION=start
+    ;;
 esac
 
+say "memasang dependency proyek, termasuk node-pty, lalu menyiapkan frontend offline"
+npm ci
+npm run vendor
+
+say "menjalankan backend dan frontend RHpanel lewat PM2"
+if [ "$APP_ACTION" = restart ]; then
+  "$PM2_BIN" restart "$APP_NAME" --update-env
+else
+  "$PM2_BIN" start "$PROJECT_DIR/index.js" --name "$APP_NAME" --cwd "$PROJECT_DIR"
+fi
+
 if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-  sudo env "PATH=$PATH" "$PM2_BIN" startup systemd -u "$RUN_USER" --hp "$HOME"
+  as_root env "PATH=$PATH" "$PM2_BIN" startup systemd -u "$RUN_USER" --hp "$HOME"
 fi
 "$PM2_BIN" save
 
