@@ -80,14 +80,14 @@ function currentOSApp() {
   if (S.view === 'custom') return activeCustomApp;
   return builtinApps.find(app => app.view === S.view) || null;
 }
-function openOSApp(app, restore = false) {
+function openOSApp(app, restore = false, options = {}) {
   if (!app) return;
   const previous = currentOSApp();
   if (!restore && previous && previous.id !== app.id) osAppStack.push({ id: previous.id });
   rememberOSApp(app);
   if (app.view) {
     if (S.view === 'custom') suspendActiveCustom();
-    setView(app.view);
+    setView(app.view, options);
     if (app.view === 'files' && !S.path) load(S.home);
   } else if (activeCustomApp && activeCustomApp.id === app.id) {
     S.view = 'custom';
