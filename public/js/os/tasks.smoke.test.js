@@ -27,6 +27,25 @@ vm.runInContext(fs.readFileSync(require('path').join(__dirname,'..','terminal','
 vm.runInContext(fs.readFileSync(require('path').join(__dirname,'..','files','actions.js'),'utf8'),ctx);
 vm.runInContext(`installedOSApps=[1,2,3,4,5,6].map(n=>({id:'app'+n,name:'App'+n}));`,ctx);
 
+test('terminal cd command safely quotes paths with spaces and apostrophes', () => {
+ const command=vm.runInContext(`terminalCdCommand("/srv/files/Dean's folder")`,ctx);
+ assert.equal(command,"cd -- '/srv/files/Dean'\\''s folder'\r");
+});
+
+test('openOSApp forwards terminal handoff options to the view', () => {
+ const previousView=ctx.S.view, previousSetView=ctx.setView;
+ let opened;
+ ctx.S.view='files';
+ ctx.setView=(...args)=>{opened=args};
+ const initialCmd=ctx.terminalCdCommand('/srv/files');
+ ctx.openOSApp(ctx.osAppById('terminal'),false,{newTerminal:true,initialCmd});
+ assert.equal(opened[0],'terminal');
+ assert.equal(opened[1].newTerminal,true);
+ assert.equal(opened[1].initialCmd,initialCmd);
+ ctx.setView=previousSetView;
+ ctx.S.view=previousView;
+});
+
 test('settings: semua halaman render tanpa error, setSetting menerapkan perubahan', async () => {
  const run=s=>vm.runInContext(s,ctx);
  const calls=[];

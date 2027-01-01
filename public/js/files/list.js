@@ -34,6 +34,12 @@ function render() {
   const items = visibleItems();
   const nm = baseOf(S.path);
   $('#largeTitle').textContent = nm;
+  const terminalButton = $('#openTerminalHere');
+  terminalButton.classList.toggle('hidden', S.selecting);
+  terminalButton.onclick = () => openOSApp(osAppById('terminal'), false, {
+    newTerminal: true,
+    initialCmd: terminalCdCommand(S.path)
+  });
   const cr = $('#crumbs');
   cr.textContent = '';
   const mk = (label, p, cur) => {
@@ -127,14 +133,15 @@ function chrome() {
   osChrome();
 }
 
-function setView(view) {
+function setView(view, options = {}) {
   if (S.selecting) { S.selecting = false; S.sel.clear(); }
   S.view = view;
   chrome();
   if (processPollTimer) { clearInterval(processPollTimer); processPollTimer = null; }
   if (view === 'terminal') {
     renderTerminalKeybar();
-    if (!webTerminals.length) createWebTerminalSession();
+    if (options.newTerminal) createWebTerminalSession(options.initialCmd, true);
+    else if (!webTerminals.length) createWebTerminalSession();
     else {
       fitActiveWebTerminal();
       const cur = activeWebTerminal();

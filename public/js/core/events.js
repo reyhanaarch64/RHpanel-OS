@@ -58,7 +58,7 @@ function wire() {
   $('#fileSelect').onclick = () => { S.selecting = true; render(); };
   initPackages();
   $('#btnMenu').onclick = menuSheet;
-  $('#termNew').onclick = createWebTerminalSession;
+  $('#termNew').onclick = () => createWebTerminalSession(undefined, true);
   $('#termJobs').onclick = jobsSheet;
   $('#termClose').onclick = closeActiveWebTerminal;
   $('#procRefresh').onclick = refreshProcesses;

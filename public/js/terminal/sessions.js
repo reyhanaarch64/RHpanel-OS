@@ -592,17 +592,45 @@ function bindTerminalTouchSelection(host, term, terminal) {
 }
 
 let creatingTerminal = false;
-async function createWebTerminalSession(initialCmd) {
-  if (creatingTerminal) return;
+let creatingTerminalHasSession = false;
+let terminalCreationToken = 0;
+const pendingTerminalCreations = [];
+function terminalCdCommand(path) {
+  if (typeof path !== 'string' || !path.length) throw new TypeError('Terminal path must be a non-empty string');
+  return "cd -- '" + path.replace(/'/g, "'\\''") + "'\r";
+}
+
+function finishTerminalCreation(token) {
+  if (token !== terminalCreationToken) return;
+  creatingTerminal = false;
+  creatingTerminalHasSession = false;
+  if (pendingTerminalCreations.length) {
+    const next = pendingTerminalCreations.shift();
+    void createWebTerminalSession(next.initialCmd, true);
+  }
+}
+
+async function createWebTerminalSession(initialCmd, queueWhenCreating = false) {
+  if (creatingTerminal) {
+    if (queueWhenCreating) {
+      const reserved = creatingTerminalHasSession ? 0 : 1;
+      if (webTerminals.length + pendingTerminalCreations.length + reserved >= 8) {
+        toast(tr('term.maksimal_8_terminal_aktif'), 'err');
+      } else pendingTerminalCreations.push({ initialCmd });
+    }
+    return;
+  }
   if (!window.Terminal || !window.FitAddon || !window.FitAddon.FitAddon) {
     toast(tr('term.xterm_js_gagal_dimuat_cdn'), 'err');
     return;
   }
   if (webTerminals.length >= 8) { toast(tr('term.maksimal_8_terminal_aktif'), 'err'); return; }
   creatingTerminal = true;
+  creatingTerminalHasSession = false;
+  const creationToken = ++terminalCreationToken;
   if (!terminalExtraKeysLoaded) await loadTerminalExtraKeys();
   const ticket = await run(() => api('POST', '/terminal-ticket', {}));
-  if (!ticket) { creatingTerminal = false; return; }
+  if (!ticket) { finishTerminalCreation(creationToken); return; }
   const localId = 'local-' + (++terminalSequence);
   const host = h('div', 'term-instance');
   $('#termXterm').append(host);
@@ -626,6 +654,7 @@ async function createWebTerminalSession(initialCmd) {
   const t = { localId, label: tr('term.label', { n: terminalSequence }), host, term, fit, ws: null, status: tr('term.connecting'), ready: false, id: null, initialCmd: initialCmd || null, _lastCols: 0, _lastRows: 0, ro: null, selectionHoldY: null, selectedText: '', selectionAnchor: null, selectionFocus: null };
   bindTerminalTouchSelection(host, term, t);
   webTerminals.push(t);
+  creatingTerminalHasSession = true;
   activateWebTerminal(localId);
   // tunggu layout 2 frame, lalu ukur
   await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -669,7 +698,7 @@ async function createWebTerminalSession(initialCmd) {
     }
   }, 8000);
   ws.onopen = () => {
-    creatingTerminal = false;
+    finishTerminalCreation(creationToken);
     setTerminalStatus(t, tr('term.connected_prep'));
     term.writeln('\x1b[90m' + tr('term.ws_open_waiting') + '\x1b[0m');
     try { fit.fit(); } catch (e) {}
@@ -724,12 +753,12 @@ async function createWebTerminalSession(initialCmd) {
     }
   };
   ws.onerror = () => {
-    creatingTerminal = false;
+    finishTerminalCreation(creationToken);
     setTerminalStatus(t, tr('term.ws_failed'));
     term.writeln('\r\n\x1b[31mWebSocket error\x1b[0m');
   };
   ws.onclose = event => {
-    creatingTerminal = false;
+    finishTerminalCreation(creationToken);
     t.ready = false;
     if (t.connectTimer) { clearTimeout(t.connectTimer); t.connectTimer = null; }
     if (!t.ended) {
