@@ -6,7 +6,7 @@ Dibuat untuk dipakai sendiri. Panel ini memberi akses shell ke server, jadi perl
 
 ## Fitur
 
-- **File manager**: jelajah, edit (CodeMirror, mode bahasa dimuat sesuai kebutuhan), unggah, zip/ekstrak, izin akses, publikasi file/folder lewat link publik.
+- **File manager**: jelajah, edit (CodeMirror, mode bahasa dimuat sesuai kebutuhan), unggah, zip/ekstrak, izin akses, publikasi file/folder lewat link publik. Publikasi bisa diberi nama, deskripsi Markdown (maks. 500 karakter), dan thumbnail opsional; daftar publik tersedia di `/publics`.
 - **Terminal**: banyak sesi, xterm.js lewat WebSocket + PTY; keybar mobile dua baris yang naik mengikuti keyboard, function key dan macro yang bisa dikustomisasi, serta seleksi yang bisa disalin saat output streaming.
 - **Processes** dan **Packages** (apt/dpkg).
 - **Homescreen**: halaman, dock, folder, app drawer. Tahan ikon lalu geser untuk memindahkan, taruh di atas ikon lain untuk membuat folder, tarik ke tepi untuk pindah halaman.

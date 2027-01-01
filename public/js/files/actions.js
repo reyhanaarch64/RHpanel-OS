@@ -37,7 +37,8 @@ function itemMenu(it) {
   if (it.pub === 'active') {
     items.push({ label: tr('files.link_publik'), icon: 'link', fn: () => opPublicLink(it.name) });
     if (it.type === 'dir') items.push({ label: tr('files.pengaturan_folder_publik'), icon: 'tune', fn: () => opFolderSettings(it.name) });
-  } else if (it.pub === 'inactive') items.push({ label: tr('files.aktifkan_publikasi'), icon: 'public', fn: () => opPublish(it.name, true) });
+  } else if (it.pub === 'inactive') items.push({ label: tr('files.aktifkan_publikasi'), icon: 'public', fn: () => opPublish(it.name) });
+  else if (it.pub === 'legacy') items.push({ label: tr('files.publikasi_ulang'), icon: 'public', fn: () => opPublish(it.name) });
   else items.push({ label: tr('files.publikasikan'), icon: 'public', fn: () => opPublish(it.name) });
   items.push({ label: tr('files.zip'), icon: 'folder_zip', fn: () => opZip([it.name]) });
   if (k.k === 'zip') items.push({ label: tr('files.ekstrak'), icon: 'unarchive', fn: () => opUnzip([it.name]) });
@@ -76,21 +77,133 @@ async function showPublicLink(title, url) {
   if (v === 'copy') copyText(url);
 }
 
-async function opPublish(name, again) {
-  const cur = getItem(name);
-  const isDir = !!(cur && cur.type === 'dir');
-  const body = { path: full(name) };
-  // folder baru: tanya opsi dulu, kalau cuma diaktifkan lagi pakai pengaturan lama
-  if (isDir && !again) {
-    const o = await folderOptDialog(tr('files.publikasikan_folder'), { recursive: false, exclude: [] }, tr('files.publikasikan'));
-    if (!o) return;
-    body.recursive = o.recursive;
-    body.exclude = o.exclude;
+async function readPublicThumbnail(file) {
+  if (file.size > 5 * 1024 * 1024) throw new Error(tr('files.thumbnail_kebesaran'));
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result !== 'string') return reject(new Error(tr('common.failed')));
+      const comma = reader.result.indexOf(',');
+      if (comma < 0) return reject(new Error(tr('common.failed')));
+      resolve(reader.result.slice(comma + 1));
+    };
+    reader.onerror = () => reject(reader.error || new Error(tr('common.failed')));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function publicDetailsDialog(existing) {
+  const box = h('div', 'public-details-form');
+  const titleLabel = h('div', 'dlg-lbl', tr('files.nama_publik'));
+  const titleCount = h('small', 'public-field-count');
+  titleLabel.append(titleCount);
+  const title = h('input', 'dlg-input');
+  title.type = 'text';
+  title.maxLength = 240;
+  title.value = existing && existing.title || '';
+  title.placeholder = tr('files.nama_publik');
+  const descriptionLabel = h('div', 'dlg-lbl', tr('files.deskripsi_publik'));
+  const descriptionCount = h('small', 'public-field-count');
+  descriptionLabel.append(descriptionCount);
+  const description = h('textarea', 'dlg-area');
+  description.maxLength = 1000;
+  description.value = existing && existing.description || '';
+  description.placeholder = tr('files.deskripsi_publik');
+  const updateCount = (input, counter, max) => {
+    let chars = Array.from(input.value);
+    if (chars.length > max) {
+      input.value = chars.slice(0, max).join('');
+      chars = Array.from(input.value);
+    }
+    counter.textContent = chars.length + '/' + max;
+  };
+  title.addEventListener('input', () => updateCount(title, titleCount, 120));
+  description.addEventListener('input', () => updateCount(description, descriptionCount, 500));
+  updateCount(title, titleCount, 120);
+  updateCount(description, descriptionCount, 500);
+  const fileInput = h('input', 'hidden');
+  fileInput.type = 'file';
+  fileInput.accept = 'image/png,image/jpeg,image/webp,image/avif';
+  const status = h('small', 'public-thumbnail-status', existing && existing.thumbnail ? tr('files.thumbnail_terpasang') : tr('files.thumbnail_opsional'));
+  const choose = h('button', 'dlg-btn', tr('files.pilih_thumbnail'));
+  choose.type = 'button';
+  choose.onclick = () => fileInput.click();
+  let thumbnailData = null;
+  let removeThumbnail = false;
+  fileInput.onchange = async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    try {
+      thumbnailData = await readPublicThumbnail(file);
+      removeThumbnail = false;
+      status.textContent = file.name;
+    } catch (error) {
+      toast(error.message || tr('common.failed'), 'err');
+      fileInput.value = '';
+    }
+  };
+  box.append(titleLabel, title, descriptionLabel, description, choose, fileInput, status);
+  if (existing && existing.thumbnail) {
+    const remove = h('button', 'dlg-btn', tr('files.hapus_thumbnail'));
+    remove.type = 'button';
+    remove.onclick = () => {
+      removeThumbnail = !removeThumbnail;
+      if (removeThumbnail) thumbnailData = null;
+      status.textContent = tr(removeThumbnail ? 'files.thumbnail_akan_dihapus' : 'files.thumbnail_terpasang');
+    };
+    box.append(remove);
+  }
+  const result = await dialog({
+    title: tr(existing ? 'files.publikasi_ulang' : 'files.publikasikan'),
+    msg: tr('files.deskripsi_publik_bantuan'),
+    extra: box,
+    cancelVal: null,
+    buttons: [
+      { label: tr('common.batal'), val: null },
+      { label: tr('files.lanjutkan'), val: OK, cls: 'b' }
+    ]
+  });
+  if (result !== OK) return null;
+  const publicTitle = title.value.trim();
+  if (!publicTitle) { toast(tr('err.public_title_required'), 'err'); return null; }
+  if (Array.from(publicTitle).length > 120) { toast(tr('err.public_title_length'), 'err'); return null; }
+  if (Array.from(description.value).length > 500) { toast(tr('err.public_description_length'), 'err'); return null; }
+  return { title: publicTitle, description: description.value, thumbnailData, removeThumbnail };
+}
+
+async function publishPublicPath(realPath, currentItem) {
+  const data = await run(() => api('GET', '/public'));
+  if (!data) return;
+  const existing = (data.items || []).find(item => item.path === realPath) || null;
+  const details = await publicDetailsDialog(existing);
+  if (!details) return;
+  const type = currentItem && currentItem.type || existing && existing.type;
+  const body = {
+    path: realPath,
+    title: details.title,
+    description: details.description,
+    removeThumbnail: details.removeThumbnail
+  };
+  if (details.thumbnailData) body.thumbnailData = details.thumbnailData;
+  if (type === 'dir') {
+    const options = await folderOptDialog(
+      tr('files.publikasikan_folder'),
+      existing || { recursive: false, exclude: [] },
+      tr('files.publikasikan')
+    );
+    if (!options) return;
+    body.recursive = options.recursive;
+    body.exclude = options.exclude;
   }
   const r = await run(() => api('POST', '/public/publish', body));
   if (!r) return;
-  setPubState(name, 'active');
-  await showPublicLink(again ? tr('files.pub_enabled') : (isDir ? tr('files.pub_folder_done') : tr('files.pub_file_done')), r.url);
+  if (currentItem && currentItem.name && full(currentItem.name) === realPath) setPubState(currentItem.name, 'active');
+  await showPublicLink(type === 'dir' ? tr('files.pub_folder_done') : tr('files.pub_file_done'), r.url);
+  if (S.view === 'public') openPublicFiles();
+}
+
+async function opPublish(name) {
+  await publishPublicPath(full(name), getItem(name));
 }
 
 // dialog opsi publikasi folder: ikut sub folder atau nggak + daftar pengecualian
@@ -158,6 +271,7 @@ async function opPublicLink(name) {
 
 // judul pemisah bagian di dalam sheet
 const pubSection = text => ({ node: h('div', 'sh-sec', text) });
+const publicDashboardUrl = () => (window.location && window.location.origin || '') + '/publics';
 
 async function openPublicFiles() {
   const d = await run(() => api('GET', '/public'));
@@ -165,19 +279,24 @@ async function openPublicFiles() {
   const items = d.items || [];
   if (S.view === 'public') { renderPublicApp(items); return; }
   if (!items.length) {
-    sheet(tr('files.file_publik'), [{ label: tr('files.belum_ada_file_folder_pernah'), icon: 'info', fn: null }]);
+    sheet(tr('files.file_publik'), [
+      { label: tr('files.dashboard_publik'), icon: 'open_in_new', fn: () => showPublicLink(tr('files.dashboard_publik'), publicDashboardUrl()) },
+      { label: tr('files.belum_ada_file_folder_pernah'), icon: 'info', fn: null }
+    ]);
     return;
   }
   const active = items.filter(x => x.active);
   const off = items.filter(x => !x.active);
-  const rows = [];
+  const rows = [
+    { label: tr('files.dashboard_publik'), icon: 'open_in_new', fn: () => showPublicLink(tr('files.dashboard_publik'), publicDashboardUrl()) }
+  ];
   const addItem = it => {
     const isDir = it.type === 'dir';
     const info = isDir
       ? (it.exists ? tr('files.folder') + ' · ' + tr(it.recursive ? 'files.with_subfolders' : 'files.contents_only') : tr('files.folder_missing'))
       : (it.exists ? fmtSize(it.size || 0) : tr('files.file_missing'));
     rows.push({
-      label: it.name,
+      label: it.title || it.name,
       icon: isDir ? (it.active ? 'folder_shared' : 'folder_off') : (it.active ? 'public' : 'public_off'),
       dim: !it.active,
       sub: info + ' · ' + tr('files.opened_n', { n: it.hits || 0 }),
@@ -198,6 +317,13 @@ function renderPublicApp(items) {
   const body = $('#osPublicBody');
   body.textContent = '';
   body.append(h('div', 'os-screen-title', tr('app.public')));
+  const dashboard = stGroup();
+  dashboard.card.append(stRow({
+    icon: 'open_in_new', color: '#0a84ff', label: tr('files.dashboard_publik'),
+    sub: publicDashboardUrl(), chevron: true,
+    fn: () => showPublicLink(tr('files.dashboard_publik'), publicDashboardUrl())
+  }));
+  body.append(dashboard);
   if (!items.length) { body.append(stNote(tr('files.belum_ada_file_folder_pernah'))); return; }
   const build = (title, list, empty) => {
     const g = stGroup(title);
@@ -209,7 +335,7 @@ function renderPublicApp(items) {
         : (it.exists ? fmtSize(it.size || 0) : tr('files.file_missing'));
       g.card.append(stRow({
         icon: isDir ? (it.active ? 'folder_shared' : 'folder_off') : (it.active ? 'public' : 'public_off'),
-        color: it.active ? '#0a84ff' : '#8e8e93', label: it.name, sub: info + ' · ' + tr('files.opened_n', { n: it.hits || 0 }),
+        color: it.active ? '#0a84ff' : '#8e8e93', label: it.title || it.name, sub: info + ' · ' + tr('files.opened_n', { n: it.hits || 0 }),
         chevron: true, fn: () => publicFileSheet(it)
       }));
     });
@@ -224,6 +350,8 @@ function publicFileSheet(it) {
   const isDir = it.type === 'dir';
   const items = [
     { kv: [tr('common.status'), it.active ? tr('files.aktif') : tr('files.inactive')] },
+    { kv: [tr('files.nama_publik'), it.title || tr('files.publikasi_ulang')] },
+    { kv: [tr('files.deskripsi_publik'), it.description || '-'] },
     { kv: [tr('files.path'), it.path] }
   ];
   if (isDir) {
@@ -238,18 +366,9 @@ function publicFileSheet(it) {
       if (r) { toast(tr('files.publikasi_dicabut_url_tetap')); openPublicFiles(); }
     }});
   } else if (it.exists) {
-    items.push({ label: tr('files.aktifkan_publikasi'), icon: 'public', fn: async () => {
-      const r = await run(() => api('POST', '/public/publish', { path: it.path }));
-      if (r) {
-        toast(tr('files.publikasi_diaktifkan_url_sama'));
-        if (r.url && navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(r.url).catch(() => {});
-        }
-        openPublicFiles();
-      }
-    }});
+    items.push({ label: tr(it.needsRepublish ? 'files.publikasi_ulang' : 'files.aktifkan_publikasi'), icon: 'public', fn: () => publishPublicPath(it.path, it) });
   }
-  if (isDir && it.exists) {
+  if (isDir && it.exists && !it.needsRepublish) {
     items.push({ label: tr('files.ubah_pengaturan'), icon: 'tune', fn: async () => {
       if (await folderSettings(it)) openPublicFiles();
     }});

@@ -8,8 +8,11 @@ const { describeErr } = require('./lib/errors');
 
 function fakeApp() {
   const routes = [];
-  const add = method => (route, ...handlers) => routes.push({ method, route, handler: handlers[handlers.length - 1] });
-  const app = { get: add('GET'), post: add('POST'), put: add('PUT'), delete: add('DELETE') };
+  const add = method => (route, ...handlers) => {
+    const handler = handlers[handlers.length - 1];
+    (Array.isArray(route) ? route : [route]).forEach(item => routes.push({ method, route: item, handler }));
+  };
+  const app = { get: add('GET'), post: add('POST'), put: add('PUT'), delete: add('DELETE'), options: add('OPTIONS') };
   app.call = async (method, url, req = {}) => {
     const [pathname, queryString] = url.split('?');
     const match = routes.find(r => {
@@ -29,9 +32,15 @@ function fakeApp() {
     const res = {
       status(code) { out.status = code; return this; }, json(value) { out.body = value; return this; },
       set(a, b) { if (typeof a === 'object') Object.assign(out.headers, a); else out.headers[a] = b; return this; },
-      type() { return this; }, removeHeader() {}, send(value) { out.body = value; return this; }, end() { return this; }
+      type() { return this; }, removeHeader() {}, send(value) { out.body = value; return this; },
+      sendFile(file) { out.file = file; return this; }, end() { return this; }
     };
-    const request = { params, query: Object.fromEntries(new URLSearchParams(queryString || '')), body: req.body, headers: req.headers || {} };
+    const headers = req.headers || {};
+    const request = {
+      params, query: Object.fromEntries(new URLSearchParams(queryString || '')), body: req.body, headers,
+      protocol: req.protocol || 'http', originalUrl: url,
+      get(name) { return headers[name.toLowerCase()] || headers[name] || undefined; }
+    };
     try { await match.handler(request, res, err => { throw err; }); } catch (error) {
       const d = describeErr(error);
       return { status: d.status, body: { error: d.msg, code: d.code, params: d.params } };

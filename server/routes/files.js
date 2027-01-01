@@ -24,7 +24,7 @@ function registerFileRoutes(app, deps) {
         try { key = await fsp.realpath(key); } catch (e) { continue; }
       }
       const e = publicShares.files[key];
-      if (e) it.pub = e.active ? 'active' : 'inactive';
+      if (e) it.pub = typeof e.title !== 'string' || !e.title.trim() ? 'legacy' : (e.active ? 'active' : 'inactive');
     }
     res.json({ path: dir, parent: dir === SCOPE || dir === '/' ? null : path.dirname(dir), scope: SCOPE, items });
   }));
