@@ -127,7 +127,8 @@ app.use(express.static(PUB, { index: false, dotfiles: 'ignore', maxAge: 0 }));
 
 const { publicShares, dropPublicUnder } = registerPublicShares(app, {
   wrap, HttpError, guard, SCOPE, BLOCK, HOST, PORT, fs, fsp, path, crypto, os, archiver,
-  tickets, lstatOrNull, inBlock, exists, publicDbPath: path.join(__dirname, 'public_file.json')
+  tickets, lstatOrNull, inBlock, exists, dataDir: config.dataDir, publicDir: PUB,
+  publicDbPath: path.join(__dirname, 'public_file.json')
 });
 registerFileRoutes(app, {
   wrap, HttpError, guard, SCOPE, publicShares, dropPublicUnder, fs, fsp, path,
