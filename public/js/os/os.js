@@ -7,6 +7,7 @@ const builtinApps = [
   { id: 'packages', get name() { return tr('app.packages'); }, icon: 'inventory_2', color: '#9457eb', view: 'packages' },
   { id: 'apps', get name() { return tr('app.apps'); }, icon: 'apps', color: '#14a889', view: 'apps' },
   { id: 'public', get name() { return tr('app.public'); }, icon: 'public', color: '#0a84ff', view: 'public' },
+  { id: 'rcleaner', get name() { return tr('app.rcleaner'); }, icon: 'cleaning_services', color: '#5e7ce2', view: 'rcleaner' },
   { id: 'settings', get name() { return tr('app.settings'); }, icon: 'settings', color: '#636366', view: 'settings' }
 ];
 let installedOSApps = [];
@@ -38,6 +39,7 @@ function osChrome() {
   $('#osAppsView').classList.toggle('hidden', !appManager);
   $('#osSettingsView').classList.toggle('hidden', S.view !== 'settings');
   $('#osPublicView').classList.toggle('hidden', S.view !== 'public');
+  $('#osRcleanerView').classList.toggle('hidden', S.view !== 'rcleaner');
   $('#customAppView').classList.toggle('hidden', !custom);
   $('#osNavigation').classList.toggle('hidden', false);
   $('#osNavigation').classList.toggle('os-home-navigation', home);

@@ -95,6 +95,7 @@ function chrome() {
   $('#osAppsView').classList.toggle('hidden', S.view !== 'apps');
   $('#osSettingsView').classList.toggle('hidden', S.view !== 'settings');
   $('#osPublicView').classList.toggle('hidden', S.view !== 'public');
+  $('#osRcleanerView').classList.toggle('hidden', S.view !== 'rcleaner');
   $('#customAppView').classList.toggle('hidden', S.view !== 'custom');
   $('#nav').classList.toggle('selecting', files && S.selecting);
   $('#nav').classList.toggle('scrolled', !files || $('#scroll').scrollTop > 48);
@@ -156,6 +157,7 @@ function setView(view, options = {}) {
   if (view === 'apps') renderAppManager();
   if (view === 'settings') openSettings();
   if (view === 'public') openPublicFiles();
+  if (view === 'rcleaner') loadRcleaner();
 }
 
 function updateSel() {

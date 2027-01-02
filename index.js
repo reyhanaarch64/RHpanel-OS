@@ -41,6 +41,7 @@ const registerProcessRoutes = require('./server/routes/processes');
 const registerFileRoutes = require('./server/routes/files');
 const registerScriptJobs = require('./server/services/script-jobs');
 const registerPackageRoutes = require('./server/routes/packages');
+const registerCleanerRoutes = require('./server/routes/cleaner');
 const registerAppRoutes = require('./server/routes/apps');
 const registerTerminalWebsocket = require('./server/terminal/websocket');
 
@@ -151,6 +152,9 @@ app.get('/api/ping', wrap(async (req, res) => {
 
 
 registerPackageRoutes(app, { wrap, isFull: config.isFull, spawn });
+registerCleanerRoutes(app, {
+  wrap, HttpError, home: config.user.home, fs, fsp, path, crypto
+});
 const apps = registerAppRoutes(app, {
   wrap, HttpError, guard, fs, fsp, path, crypto, spawn, describe, MAX_READ, extract,
   appsDir: config.appsDir, storageQuotaMB: config.storageQuotaMB

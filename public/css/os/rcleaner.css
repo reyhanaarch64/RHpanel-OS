@@ -1,0 +1,25 @@
+#osRcleanerBody { width: 100%; max-width: 760px; margin: 0 auto; }
+.rcleaner-intro { margin: -5px 4px 16px; color: var(--sub); font-size: 13px; line-height: 1.5; }
+.rcleaner-actions { display: flex; flex-wrap: wrap; gap: 9px; margin: 0 4px 14px; }
+.rcleaner-button { min-height: 42px; padding: 0 16px; border: 0; border-radius: 12px; color: #fff; background: var(--tint); font: inherit; font-weight: 700; }
+.rcleaner-button.secondary { color: var(--text); background: var(--fill); }
+.rcleaner-button.danger { background: var(--red); }
+.rcleaner-button:disabled { opacity: .45; }
+.rcleaner-summary { margin: 0 4px 14px; color: var(--sub); font-size: 12px; }
+.rcleaner-option { display: flex; min-height: 62px; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--sep); cursor: pointer; }
+.rcleaner-option:first-child { border-top: 0; }
+.rcleaner-option.disabled { opacity: .55; cursor: default; }
+.rcleaner-option input { width: 19px; height: 19px; margin: 0; accent-color: var(--tint); flex: 0 0 auto; }
+.rcleaner-option-text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
+.rcleaner-option-title { overflow-wrap: anywhere; font-size: 14px; font-weight: 650; }
+.rcleaner-option-detail { overflow-wrap: anywhere; white-space: pre-wrap; color: var(--sub); font-size: 11px; line-height: 1.4; }
+.rcleaner-option-size { flex: 0 0 auto; color: var(--sub); font-size: 12px; font-variant-numeric: tabular-nums; }
+.rcleaner-results { margin: 8px 4px 18px; padding: 12px; border: 1px solid var(--sep); border-radius: 14px; background: var(--card); }
+.rcleaner-results-title { margin-bottom: 8px; font-size: 13px; font-weight: 700; }
+.rcleaner-result { display: flex; align-items: flex-start; gap: 8px; padding: 5px 0; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.rcleaner-result.ok > .ms { color: var(--green); }
+.rcleaner-result.failed > .ms { color: var(--red); }
+@media (max-width: 420px) {
+  .rcleaner-actions { display: grid; grid-template-columns: 1fr; }
+  .rcleaner-button { width: 100%; }
+}

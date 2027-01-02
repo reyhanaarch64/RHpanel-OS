@@ -163,7 +163,7 @@ async function publicDetailsDialog(existing) {
       { label: tr('files.lanjutkan'), val: OK, cls: 'b' }
     ]
   });
-  if (result !== OK) return null;
+  if (!result) return null;
   const publicTitle = title.value.trim();
   if (!publicTitle) { toast(tr('err.public_title_required'), 'err'); return null; }
   if (Array.from(publicTitle).length > 120) { toast(tr('err.public_title_length'), 'err'); return null; }

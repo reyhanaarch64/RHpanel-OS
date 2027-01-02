@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0
+- Tambah aplikasi bawaan Rcleaner untuk memindai cache APT, npm, node-gyp, versi Copilot lama, dan file kosong dengan nama berisi karakter kontrol. Item tidak dipilih otomatis dan penghapusan memerlukan konfirmasi.
+- Perbaiki aksi konfirmasi publikasi file/folder agar request publikasi benar-benar dikirim setelah pengguna menyetujui dialog.
+
 ## 0.10.0
 - Perbaiki seleksi terminal mobile dengan long-press pada posisi karakter yang disentuh, drag untuk memperluas seleksi, aksi salin, dan viewport yang tetap saat output terus masuk.
 - Ganti toolbar terminal dengan keybar dua baris ala Termux di mobile; bar mengikuti keyboard virtual. Tambahkan `terminal.properties`, GUI Editor/Raw Edit, key, function key, potongan teks, macro, aksi clipboard, pengurutan, dan migrasi keybar lama.
